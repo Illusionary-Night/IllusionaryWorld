@@ -69,6 +69,7 @@
 | A0063 | 靈燭南瓜 | source/魔物圖鑑.txt |
 | A0064 | 幽風隼 | source/魔物圖鑑.txt |
 | A0065 | 嵌合杉 | source/魔物圖鑑.txt |
+| A0066 | 噴管仔 | source/魔物圖鑑.txt |
 | A0067 | 馬鹿 | source/魔物圖鑑.txt |
 | A0068 | 肉丘 | source/魔物圖鑑.txt |
 | A0069 | 徑草 | source/魔物圖鑑.txt |
@@ -89,7 +90,10 @@
 | B0015 | 夢補螟 | source/魔物圖鑑.txt |
 | B0016 | 夢儲蟻 | source/魔物圖鑑.txt |
 | B0017 | 夢育蠶 | source/魔物圖鑑.txt |
+| C0001 | 晶球菌 | source/魔物圖鑑.txt |
+| C0002 | 息壤菌 | source/魔物圖鑑.txt |
 | D0001 | 哥布林神王 | source/魔物圖鑑.txt |
 | D0002 | 美神徒莉亞 | source/魔物圖鑑.txt |
 | D0003 | 繭夢之母 | source/魔物圖鑑.txt |
 | D0004 | 熔心意志 | source/魔物圖鑑.txt |
+| E0001 | 艾露薇 | source/魔物圖鑑.txt |
