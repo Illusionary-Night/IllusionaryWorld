@@ -78,7 +78,7 @@ xx年xx月xx日，從進入這鬼地方到現在已經大概...半年？。食�
 ## 常見生物
 ### [晶球菌](/@IllusionaryNight/晶球菌)
 ### [旱魃](/@IllusionaryNight/旱魃)
-### [A0015](/@IllusionaryNight/A0015)
+### [刺滾球](/@IllusionaryNight/刺滾球)
 ## 特有礦物
 ### [晶骸](/@IllusionaryNight/晶骸)
 :::
@@ -110,6 +110,7 @@ disqus: hackmd
 ### [血苓](/@IllusionaryNight/血苓)
 ### [苓蟄](/@IllusionaryNight/苓蟄)
 ### [徒花](/@IllusionaryNight/徒花)
+### [靈燭南瓜](/@IllusionaryNight/靈燭南瓜)
 ## 常見生物
 ### [哥布林](/@IllusionaryNight/哥布林)
 ### [圖藤](/@IllusionaryNight/圖藤)
@@ -119,6 +120,7 @@ disqus: hackmd
 ### [縛菟](/@IllusionaryNight/縛菟)
 ### [驚雷果](/@IllusionaryNight/驚雷果)
 ### [A0021](/@IllusionaryNight/A0021)
+### [徑草](/@IllusionaryNight/徑草)
 :::
 ---
 title: 奇幻密林

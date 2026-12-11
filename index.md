@@ -67,7 +67,6 @@
 | A0061 | 蟲草菌 | source/魔物圖鑑.txt |
 | A0062 | 金華菌 | source/魔物圖鑑.txt |
 | A0063 | 靈燭南瓜 | source/魔物圖鑑.txt |
-| A0063 | 靈燭南瓜 | source/魔物圖鑑.txt |
 | A0064 | 幽風隼 | source/魔物圖鑑.txt |
 | A0065 | 嵌合杉 | source/魔物圖鑑.txt |
 | A0067 | 馬鹿 | source/魔物圖鑑.txt |
