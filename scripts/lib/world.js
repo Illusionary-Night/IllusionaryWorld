@@ -122,6 +122,32 @@ function build() {
   const links = [...edges].map(s => s.split('|').map(Number));
   for (const g of gh) for (const f of g.from) links.push([f, g.key]);
 
+  // 每條關係的出處：哪一頁、哪個小節、旁邊那句話
+  const rel = {};
+  const clean = s => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*>`]/g, '').replace(/^\s*[-\d.]+\s*/, '').trim();
+  for (const e of entries) {
+    if (e.kind === 'canon') continue;
+    const lines = e.body.split('\n');
+    let section = '';
+    lines.forEach((line, i) => {
+      const head = line.match(/^\s*(#{1,6})\s+(.*)$/);
+      const hits = [...line.matchAll(/\[([^\]\n]{1,14})\]\((\/[^)]*)\)|【([^】\n]{1,14})】/g)];
+      if (head && !hits.length) section = clean(head[2]);
+      for (const m of hits) {
+        const w = (m[1] || m[3]).replace(/\s/g, '');
+        const k = byName.has(w) ? byName.get(w) : byName.get(m[2] ? decodeURIComponent(m[2].split('/').pop()) : '');
+        const g = k === undefined ? gh.find(x => x.name === w) : null;
+        const to = k !== undefined ? k : g?.key;
+        if (to === undefined || to === e.key) continue;
+        let text = clean(line);
+        const bare = text.replace(w, '').replace(/[\s【】<>]/g, '').length < 4; // 整行只有連結時，往下取一句
+        if (bare) { text = ''; for (const next of lines.slice(i + 1, i + 4)) { if (/^\s*(#|:::|---)/.test(next)) break; if (next.trim()) { text = clean(next); break; } } }
+        const list = rel[e.key + '>' + to] ||= [];
+        if (!list.some(x => x.section === section)) list.push({ section, text: text.slice(0, 80) });
+      }
+    });
+  }
+
   // 問題對到條目
   const names = entries.filter(e => e.name.length > 1 && e.kind !== 'canon');
   for (const is of issues) {
@@ -131,7 +157,7 @@ function build() {
     if (!is.entries.length) { const g = gh.find(x => is.title.includes(x.name) || is.text.includes(x.name)); if (g) is.entries = [g.key]; }
   }
 
-  return { nodes: [...nodes, ...gh], links, entries: entries.map(({ key, name, kind, file, id, body, aliases }) => ({ key, name, kind, file, id, body, aliases })), issues, report: loadReport() };
+  return { nodes: [...nodes, ...gh], links, entries: entries.map(({ key, name, kind, file, id, body, aliases }) => ({ key, name, kind, file, id, body, aliases })), issues, report: loadReport(), rel };
 }
 
 function signature() {

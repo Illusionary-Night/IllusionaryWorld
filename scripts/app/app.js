@@ -80,7 +80,7 @@ async function refreshLive() {
 }
 
 // ---------- 外框 ----------
-const VIEWS = [['sky', '星圖'], ['review', '待審'], ['codex', '圖鑑'], ['issues', '問題'], ['tasks', '指令'], ['log', '紀錄']];
+const VIEWS = [['sky', '關係圖'], ['review', '待審'], ['codex', '圖鑑'], ['issues', '問題'], ['tasks', '指令'], ['log', '紀錄']];
 let current = '';
 function openCount() {
   const q = L?.questions?.questions?.length || 0;
@@ -105,7 +105,7 @@ function route(force) {
   if (!W || !L) return;
   const [, view = 'sky', arg] = location.hash.split('/');
   const v = VIEWS.find(x => x[0] === view) ? view : 'sky';
-  if (!force && v === current && v !== 'codex') return;
+  if (!force && v === current && v !== 'codex' && v !== 'sky') return;
   stopSky();
   current = v;
   const main = $('#main');
@@ -161,198 +161,118 @@ function md(text) {
   return box;
 }
 
-// ---------- 星圖 ----------
-let skyRaf = 0;
-const skyState = { off: new Set(), q: '', sel: null, view: { x: 0, y: 0, k: 1 } };
-function stopSky() { cancelAnimationFrame(skyRaf); skyRaf = 0; }
+// ---------- 關係圖 ----------
+// 一次只看一個條目：相連的條目按類型分在兩側，線和標籤寫明關係。
+let skyLast = null, skyObserver = null;
+function stopSky() { skyObserver?.disconnect(); skyObserver = null; }
 
-function viewSky(main) {
-  const canvas = h('canvas', { id: 'sky' });
-  const tip = h('div', { class: 'tip', style: 'display:none' });
-  const side = h('div', { class: 'side', style: 'display:none' });
-  const rifts = W.issues.filter(i => i.kind === 'rift').length, gaps = W.issues.filter(i => i.kind === 'gap').length;
-  const hud = h('div', { class: 'hud' }, h('div', { class: 'stats' },
-    h('div', {}, h('b', {}, W.entries.length), h('br'), '條目'),
-    h('div', {}, h('b', {}, W.links.length), h('br'), '關係'),
-    h('div', { class: 'r' }, h('b', {}, rifts), h('br'), '矛盾裂隙'),
-    h('div', { class: 'g' }, h('b', {}, gaps), h('br'), '缺漏'),
-    h('div', { class: 'p' }, h('b', {}, openCount()), h('br'), '待你審')));
-  const legend = h('div', { class: 'legend' }, Object.entries(KIND).map(([k, [t, c]]) => {
-    const n = W.nodes.filter(x => x.kind === k).length;
-    if (!n) return null;
-    const chip = h('span', { class: 'chip' + (skyState.off.has(k) ? ' off' : ''), onclick: () => { skyState.off.has(k) ? skyState.off.delete(k) : skyState.off.add(k); chip.classList.toggle('off'); } }, h('i', { style: `background:${c}` }), `${t} ${n}`);
-    return chip;
-  }));
-  const search = h('input', { type: 'search', placeholder: '搜尋條目名稱…', value: skyState.q, oninput: e => { skyState.q = e.target.value.trim(); } });
-  main.append(canvas, hud, h('div', { class: 'tools' }, legend, search, h('div', { class: 'hint' }, '滾輪縮放・拖曳移動・點星星看條目。紅線是矛盾裂隙，琥珀環是缺漏，虛線圈是被提到卻還沒寫的條目。')), side, tip);
+const GROUPS = [
+  { side: 'left', title: '地區', kinds: ['region'] },
+  { side: 'left', title: '法則與名詞', kinds: ['rule', 'term', 'spell'] },
+  { side: 'right', title: '物種', kinds: ['species'] },
+  { side: 'right', title: '正典修訂', kinds: ['canon'] },
+  { side: 'right', title: '提到了但還沒有條目', kinds: ['ghost'] },
+];
 
-  const ctx = canvas.getContext('2d');
-  const nodes = W.nodes;
-  const links = W.links;
-  const deg = new Array(nodes.length).fill(0);
-  for (const [a, b] of links) { deg[a]++; deg[b]++; }
-  const ang = { species: 0, region: 1.15, term: 2.3, rule: 3.3, spell: 4.1, canon: 0, ghost: 5.4 };
-  const rad = { canon: 50, ghost: 330 };
-  let alpha = nodes[0].x === undefined ? 1 : 0.15;
-  nodes.forEach((n, i) => {
-    n.deg = deg[i]; n.r = 3 + Math.min(8, Math.sqrt(deg[i]) * 1.7);
-    if (n.x === undefined) { const a = ang[n.kind] + (Math.random() - .5) * 1.2, r = (rad[n.kind] ?? 240) * (0.5 + Math.random()); n.x = Math.cos(a) * r; n.y = Math.sin(a) * r; n.vx = n.vy = 0; }
-  });
-  const riftPairs = [], gapSet = new Set(), riftSet = new Set();
-  for (const is of W.issues) {
-    if (is.kind === 'rift') { is.entries.forEach(k => riftSet.add(k)); for (let i = 1; i < is.entries.length; i++) riftPairs.push([is.entries[0], is.entries[i]]); }
-    else is.entries.forEach(k => gapSet.add(k));
+function neighbours(k) {
+  const out = new Map();
+  const add = (j, tag) => { if (j === k) return; (out.get(j) || out.set(j, []).get(j)).push(tag); };
+  for (const [key, list] of Object.entries(W.rel)) {
+    const [a, b] = key.split('>').map(Number);
+    if (a === k) for (const x of list) add(b, { dir: '→', ...x });
+    if (b === k) for (const x of list) add(a, { dir: '←', ...x });
   }
-  const sy = skyState;
-  let dpr = 1, width = 0, height = 0, hover = -1, drag = null, hoverSince = 0, focusKey = -1, focusSince = 0;
-  const resize = () => { dpr = devicePixelRatio || 1; width = canvas.clientWidth; height = canvas.clientHeight; canvas.width = width * dpr; canvas.height = height * dpr; };
-  resize(); new ResizeObserver(resize).observe(canvas);
-  const toWorld = (px, py) => ({ x: (px - width / 2 - sy.view.x) / sy.view.k, y: (py - height / 2 - sy.view.y) / sy.view.k });
-  const visible = n => !sy.off.has(n.kind);
-  const matches = n => !sy.q || n.name.includes(sy.q);
-
-  function step() {
-    if (alpha < 0.02) return;
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i];
-      for (let j = i + 1; j < nodes.length; j++) {
-        const b = nodes[j];
-        let dx = a.x - b.x, dy = a.y - b.y; const d2 = dx * dx + dy * dy + 150;
-        if (d2 > 90000) continue;
-        const f = 1400 / d2 * alpha; dx *= f; dy *= f;
-        a.vx += dx; a.vy += dy; b.vx -= dx; b.vy -= dy;
-      }
-    }
-    for (const [i, j] of links) {
-      const a = nodes[i], b = nodes[j]; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-      const f = (d - 60) * 0.012 * alpha, fx = dx / d * f, fy = dy / d * f;
-      a.vx += fx; a.vy += fy; b.vx -= fx; b.vy -= fy;
-    }
-    for (const n of nodes) {
-      const r = rad[n.kind] ?? 250, tx = Math.cos(ang[n.kind]) * r * (n.kind === 'canon' ? 0 : 1), ty = Math.sin(ang[n.kind]) * r * (n.kind === 'canon' ? 0 : 1);
-      n.vx += (tx - n.x) * 0.004 * alpha * 2; n.vy += (ty - n.y) * 0.004 * alpha * 2;
-      if (n === drag?.node) { n.vx = n.vy = 0; continue; }
-      n.vx = Math.max(-25, Math.min(25, n.vx * 0.82)); n.vy = Math.max(-25, Math.min(25, n.vy * 0.82)); n.x += n.vx; n.y += n.vy;
-    }
-    alpha *= 0.992;
+  // 沒有連結、只在文字裡提到名字的（含正典）
+  const me = W.nodes[k], names = [me.name, ...(W.entries[k]?.aliases || [])].filter(n => n.length > 1);
+  for (const e of W.entries) {
+    if (e.key === k || out.has(e.key)) continue;
+    const inOther = names.find(n => e.body.includes(n));
+    const inMine = e.name.length > 1 && W.entries[k]?.body.includes(e.name);
+    if (!inOther && !inMine) continue;
+    const body = inOther ? e.body : W.entries[k].body, word = inOther || e.name;
+    const line = body.split('\n').find(l => l.includes(word) && !/^\s*#/.test(l)) || '';
+    const at = line.indexOf(word);
+    add(e.key, { dir: inOther ? '←' : '→', section: '內文提到', weak: true, text: line.slice(Math.max(0, at - 30), at + 50).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') });
   }
+  return out;
+}
 
-  function draw(t) {
-    skyRaf = requestAnimationFrame(draw);
-    step();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    ctx.translate(width / 2 + sy.view.x, height / 2 + sy.view.y); ctx.scale(sy.view.k, sy.view.k);
-    // 停在同一顆星上 1.2 秒才顯示關聯線，並用 0.35 秒淡入，滑過去不會閃爍
-    const now = performance.now();
-    const focus = sy.sel ?? (hover >= 0 && now - hoverSince > 1200 ? hover : -1);
-    if (focus !== focusKey) { focusKey = focus; focusSince = now; }
-    const fo = focus >= 0 ? Math.min(1, (now - focusSince) / 350) : 0;
-    const near = new Set(focus >= 0 ? [focus, ...(backlinks.get(focus) || [])] : []);
-    ctx.lineWidth = 1 / sy.view.k;
-    for (const [i, j] of links) {
-      const a = nodes[i], b = nodes[j];
-      if (!visible(a) || !visible(b)) continue;
-      const on = focus >= 0 && (i === focus || j === focus);
-      ctx.strokeStyle = on ? `rgba(108,194,168,${.09 + .7 * fo})` : focus >= 0 ? `rgba(255,255,255,${.094 - .06 * fo})` : 'rgba(255,255,255,.094)';
-      if (a.kind === 'ghost' || b.kind === 'ghost') ctx.setLineDash([3, 4]); else ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    const pulse = .55 + .45 * Math.sin(t / 420);
-    for (const [i, j] of riftPairs) {
-      const a = nodes[i], b = nodes[j]; if (!visible(a) || !visible(b)) continue;
-      const mx = (a.x + b.x) / 2 + (b.y - a.y) * .18, my = (a.y + b.y) / 2 - (b.x - a.x) * .18;
-      ctx.strokeStyle = `rgba(255,90,95,${.25 + .45 * pulse})`; ctx.lineWidth = 2.2 / sy.view.k;
-      ctx.shadowColor = '#ff5a5f'; ctx.shadowBlur = 12;
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(mx, my, b.x, b.y); ctx.stroke();
-      ctx.shadowBlur = 0;
-    }
-    ctx.lineWidth = 1 / sy.view.k;
-    for (const n of nodes) {
-      if (!visible(n)) continue;
-      const k = n.key, col = KIND[n.kind][1], dimF = focus >= 0 && !near.has(k), dim = dimF || !matches(n);
-      ctx.globalAlpha = !matches(n) ? .18 : dimF ? 1 - .82 * fo : 1;
-      ctx.fillStyle = n.kind === 'ghost' ? '#000' : col;
-      if (n.kind === 'canon') { ctx.shadowColor = col; ctx.shadowBlur = 18; }
-      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 7); ctx.fill();
-      ctx.shadowBlur = 0;
-      if (n.kind === 'ghost') { ctx.strokeStyle = col; ctx.setLineDash([2, 3]); ctx.stroke(); ctx.setLineDash([]); }
-      if (riftSet.has(k)) { ctx.strokeStyle = `rgba(255,90,95,${.5 + .5 * pulse})`; ctx.lineWidth = 2 / sy.view.k; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 4, 0, 7); ctx.stroke(); }
-      if (gapSet.has(k)) { ctx.strokeStyle = '#e8b04a'; ctx.lineWidth = 1.6 / sy.view.k; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + (riftSet.has(k) ? 8 : 4), 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-      ctx.lineWidth = 1 / sy.view.k;
-      if (k === sy.sel) { ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, 7); ctx.stroke(); }
-      const label = k === hover || k === sy.sel || near.has(k) && focus >= 0 || (sy.q && matches(n)) || riftSet.has(k) || n.deg >= 7 && sy.view.k > .55 || sy.view.k > 1.6;
-      if (label) { ctx.fillStyle = dim ? '#ffffff55' : '#e9e7e2'; ctx.font = `${12 / Math.min(sy.view.k, 1.3)}px system-ui, "Microsoft JhengHei"`; ctx.textAlign = 'center'; ctx.fillText(n.name, n.x, n.y - n.r - 6); }
-    }
-    ctx.globalAlpha = 1;
-  }
-  if (alpha > .9) for (let i = 0; i < 320; i++) step();
-  if (!sy.inited) {
-    const q = (arr, p) => arr.slice().sort((a, b) => a - b)[Math.floor(arr.length * p)];
-    const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
-    const x0 = q(xs, .03), x1 = q(xs, .97), y0 = q(ys, .03), y1 = q(ys, .97);
-    sy.view = { k: Math.max(.25, Math.min(1.3, Math.min(width / (x1 - x0 + 200), height / (y1 - y0 + 200)))), x: 0, y: 0 };
-    sy.view.x = -(x0 + x1) / 2 * sy.view.k; sy.view.y = -(y0 + y1) / 2 * sy.view.k;
-    sy.inited = true;
-  }
-  skyRaf = requestAnimationFrame(draw);
+function skySearch(current) {
+  const box = h('div', { class: 'sky-results' });
+  const input = h('input', { type: 'search', placeholder: '換一個條目：輸入名稱…', oninput: e => {
+    const q = e.target.value.trim();
+    box.replaceChildren(...(q ? W.nodes.filter(n => n.name.includes(q)).slice(0, 12).map(n => h('span', { class: 'chip', onclick: () => go('#/sky/' + n.key) }, h('i', { style: `background:${KIND[n.kind][1]}` }), n.name)) : []));
+  }, onkeydown: e => { if (e.key === 'Enter') box.querySelector('.chip')?.click(); } });
+  return h('div', { class: 'sky-search' }, input, box);
+}
 
-  const pick = (px, py) => {
-    const p = toWorld(px, py); let best = -1, bd = 1e9;
-    for (const n of nodes) { if (!visible(n)) continue; const d = Math.hypot(n.x - p.x, n.y - p.y); if (d < Math.max(n.r + 4, 8 / sy.view.k) && d < bd) { bd = d; best = n.key; } }
-    return best;
-  };
-  const pos = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  canvas.onmousedown = e => {
-    const [x, y] = pos(e), k = pick(x, y);
-    drag = { node: k >= 0 ? nodes[k] : null, sx: x, sy: y, ox: sy.view.x, oy: sy.view.y, moved: false };
-    canvas.classList.add('drag');
-  };
-  window.onmousemove = e => {
-    if (current !== 'sky') return;
-    const [x, y] = pos(e);
-    if (drag) {
-      if (Math.hypot(x - drag.sx, y - drag.sy) > 3) drag.moved = true;
-      if (drag.node && drag.moved) { const p = toWorld(x, y); drag.node.x = p.x; drag.node.y = p.y; alpha = Math.max(alpha, .25); }
-      else if (!drag.node) { sy.view.x = drag.ox + x - drag.sx; sy.view.y = drag.oy + y - drag.sy; }
-    }
-    const prevHover = hover;
-    hover = drag?.moved ? hover : pick(x, y);
-    if (hover !== prevHover) hoverSince = performance.now();
-    if (hover >= 0 && !drag?.moved) { tip.style.display = 'block'; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.textContent = `${nodes[hover].name}・${KIND[nodes[hover].kind][0]}`; }
-    else tip.style.display = 'none';
-  };
-  window.onmouseup = () => {
-    if (!drag) return;
-    canvas.classList.remove('drag');
-    if (!drag.moved) { const [x, y] = [drag.sx, drag.sy], k = pick(x, y); sy.sel = k >= 0 ? k : null; showSide(); }
-    drag = null;
-  };
-  canvas.onwheel = e => {
-    e.preventDefault();
-    const [x, y] = pos(e), before = toWorld(x, y);
-    sy.view.k = Math.min(4, Math.max(.2, sy.view.k * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
-    sy.view.x = x - width / 2 - before.x * sy.view.k; sy.view.y = y - height / 2 - before.y * sy.view.k;
-  };
-
-  function showSide() {
-    const k = sy.sel;
-    if (k == null) { side.style.display = 'none'; return; }
-    const n = nodes[k], e = W.entries[k], list = issuesOf.get(k) || [];
-    side.style.display = 'block';
-    side.replaceChildren(
-      h('div', { class: 'row' }, h('h3', { class: 'grow' }, n.name), h('button', { class: 'ghost', onclick: () => { sy.sel = null; showSide(); } }, '×')),
-      h('div', { class: 'row' }, h('span', { class: 'tag', style: `color:${KIND[n.kind][1]}` }, KIND[n.kind][0]), e?.file ? h('span', { class: 'muted' }, e.file + (e.id ? '・' + e.id : '')) : null),
-      e ? h('div', { class: 'snippet' }, e.body.replace(/^(:::.*|---)$/gm, '').trim().slice(0, 500))
-        : h('p', { class: 'muted' }, '原文多處提到它，但還沒有條目。'),
-      ...list.map(is => h('div', { class: 'card', style: 'padding:10px 12px; margin:8px 0' }, h('span', { class: 'tag ' + is.kind }, is.kind === 'rift' ? '矛盾' : '缺漏'), ' ', h('b', {}, is.title), h('div', { class: 'muted' }, is.text))),
-      h('div', { class: 'chips', style: 'margin:10px 0' }, [...new Set(backlinks.get(k) || [])].slice(0, 24).map(j => h('span', { class: 'chip', onclick: () => { sy.sel = j; showSide(); } }, nodes[j].name))),
-      h('div', { class: 'row' },
-        e ? h('button', { onclick: () => go('#/codex/' + k) }, '打開圖鑑') : h('button', { class: 'fill', onclick: () => stage('task', { task: '內容補全', scope: n.name }, '補全：' + n.name, 'task:補:' + n.name) }, '請 Claude 補這個條目'),
-        h('button', { class: 'ghost', onclick: () => noteDialog({ entry: n.name }) }, '留言')));
+function viewSky(main, arg) {
+  const k = arg !== undefined && W.nodes[+arg] ? +arg : skyLast != null && W.nodes[skyLast] ? skyLast : null;
+  const page = h('div', { class: 'page' });
+  main.append(page);
+  if (k == null) {
+    const count = W.nodes.map(() => 0);
+    for (const [a, b] of W.links) { count[a]++; count[b]++; }
+    const chip = n => h('span', { class: 'chip', onclick: () => go('#/sky/' + n.key) }, h('i', { style: `background:${KIND[n.kind][1]}` }), n.name);
+    const troubled = [...new Set(W.issues.flatMap(i => i.entries))].map(i => W.nodes[i]);
+    page.append(h('div', { class: 'wrap' }, h('h1', {}, '關係圖'), h('p', { class: 'sub' }, '挑一個條目，看它和哪些設定相連。寫新設定前可以先看會牽動什麼。'), skySearch(),
+      h('h3', {}, '有矛盾或缺漏的'), h('div', { class: 'chips' }, troubled.length ? troubled.map(chip) : h('span', { class: 'muted' }, '沒有')),
+      h('h3', {}, '地區'), h('div', { class: 'chips' }, W.nodes.filter(n => n.kind === 'region').map(chip)),
+      h('h3', {}, '關係最多的'), h('div', { class: 'chips' }, [...W.nodes].sort((a, b) => count[b.key] - count[a.key]).slice(0, 16).map(chip))));
+    return;
   }
-  showSide();
+  skyLast = k;
+  const node = W.nodes[k], entry = W.entries[k], problems = issuesOf.get(k) || [], near = neighbours(k);
+  const cards = [];
+  const card = (j, tags) => {
+    const n = W.nodes[j], strong = tags.filter(t => !t.weak), shown = strong.length ? strong : tags.slice(0, 1);
+    const labels = [...new Set(shown.map(t => (t.weak ? t.section : (t.section || '內文')) + ' ' + t.dir))].slice(0, 3);
+    const text = shown.find(t => t.text)?.text;
+    const el = h('div', { class: 'node' + (strong.length ? '' : ' weak'), style: `--c:${KIND[n.kind][1]}`, onclick: () => go('#/sky/' + j) },
+      h('div', { class: 'row' }, h('b', {}, n.name), (issuesOf.get(j) || []).length ? h('span', { style: 'color:var(--rift)' }, '●') : null),
+      h('div', { class: 'rels' }, labels.map(l => h('span', { class: 'rel' }, l))),
+      text ? h('div', { class: 'why' }, text.replace(/\]\([^)]*\)?/g, '').replace(/\[/g, '')) : null);
+    cards.push({ el, side: null, weak: !strong.length, color: KIND[n.kind][1] });
+    return el;
+  };
+  const columns = { left: h('div', { class: 'col' }), right: h('div', { class: 'col' }) };
+  for (const g of GROUPS) {
+    const list = [...near].filter(([j]) => g.kinds.includes(W.nodes[j].kind)).sort((a, b) => a[1].every(t => t.weak) - b[1].every(t => t.weak));
+    if (!list.length) continue;
+    const start = cards.length;
+    columns[g.side].append(h('div', { class: 'group' }, h('h3', {}, `${g.title}（${list.length}）`), list.map(([j, t]) => card(j, t))));
+    for (const c of cards.slice(start)) c.side = g.side;
+  }
+  const centre = h('div', { class: 'centre', style: `--c:${KIND[node.kind][1]}` },
+    h('span', { class: 'tag', style: `color:${KIND[node.kind][1]}` }, KIND[node.kind][0]), h('h2', {}, node.name),
+    entry ? h('div', { class: 'muted' }, entry.file + (entry.id ? '・' + entry.id : '')) : h('div', { class: 'muted' }, '原文提到它，但還沒有條目。'),
+    h('div', { class: 'muted' }, near.size ? `${near.size} 個相關條目` : '沒有任何相連的條目'),
+    ...problems.map(p => h('div', { class: 'why' }, h('span', { class: 'tag ' + p.kind }, p.kind === 'rift' ? '矛盾' : '缺漏'), ' ', p.text.slice(0, 60))),
+    h('div', { class: 'row', style: 'margin-top:8px' },
+      entry ? h('button', { onclick: () => go('#/codex/' + k) }, '打開圖鑑') : h('button', { class: 'fill', onclick: () => stage('task', { task: '內容補全', scope: node.name }, '補全：' + node.name, 'task:補:' + node.name) }, '請 Claude 補這個條目'),
+      h('button', { class: 'ghost', onclick: () => noteDialog({ entry: node.name }) }, '留言')));
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const map = h('div', { class: 'map' }, svg, columns.left, h('div', { class: 'mid' }, centre), columns.right);
+  page.append(skySearch(), h('div', { class: 'muted', style: 'text-align:center; margin-bottom:10px' }, '→ 這一頁提到對方　← 對方頁面提到這一頁　虛線＝只在內文出現名字　點任一個換焦點'), map);
+
+  const draw = () => {
+    const base = map.getBoundingClientRect(), c = centre.getBoundingClientRect();
+    svg.setAttribute('width', base.width); svg.setAttribute('height', map.scrollHeight);
+    svg.replaceChildren(...cards.map(x => {
+      const r = x.el.getBoundingClientRect(), left = x.side === 'left';
+      const x1 = (left ? c.left : c.right) - base.left, y1 = c.top + c.height / 2 - base.top;
+      const x2 = (left ? r.right : r.left) - base.left, y2 = r.top + r.height / 2 - base.top, m = (x1 + x2) / 2;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', `M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`);
+      path.setAttribute('stroke', x.color);
+      if (x.weak) path.setAttribute('stroke-dasharray', '4 5');
+      return path;
+    }));
+  };
+  skyObserver = new ResizeObserver(draw);
+  skyObserver.observe(map);
+  page.onscroll = draw; // 中間的卡片會跟著捲動，線要重畫
+  draw();
 }
 
 // ---------- 留言對話框 ----------
@@ -396,7 +316,7 @@ function viewCodex(main, arg) {
   const e = W.entries[sel], is = issuesOf.get(sel) || [];
   const amend = W.entries.filter(x => x.kind === 'canon' && x.key !== sel && (x.name.includes(e.name) || e.name.includes(x.name)));
   reader.append(h('div', { class: 'doc' },
-    h('div', { class: 'row' }, h('h1', { class: 'grow' }, e.name), h('span', { class: 'tag', style: `color:${KIND[e.kind][1]}` }, KIND[e.kind][0])),
+    h('div', { class: 'row' }, h('h1', { class: 'grow' }, e.name), h('span', { class: 'tag', style: `color:${KIND[e.kind][1]}` }, KIND[e.kind][0]), h('button', { class: 'ghost', onclick: () => go('#/sky/' + sel) }, '看關係圖')),
     h('p', { class: 'sub' }, e.file + (e.id ? '・編號 ' + e.id : '') + '　（選取文字可以留言給 Claude）'),
     ...amend.map(a => h('div', { class: 'amend' }, h('span', { class: 'tag gold' }, '正典已修訂'), ' ', h('b', {}, a.name), md(a.body.split('\n> ')[0].trim()), h('a', { class: 'ref', onclick: () => go('#/codex/' + a.key) }, '看正典條目'))),
     ...is.map(i => h('div', { class: 'amend', style: `border-color:${i.kind === 'rift' ? 'var(--rift)' : 'var(--gap)'}; background:transparent` }, h('span', { class: 'tag ' + i.kind }, i.kind === 'rift' ? '矛盾' : '缺漏'), ' ', h('b', {}, i.title), h('div', { class: 'muted' }, i.text))),
