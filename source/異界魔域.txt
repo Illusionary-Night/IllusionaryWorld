@@ -219,6 +219,7 @@ tags: 區域,幻想世界
 ## 常見生物
 ### [絨果](/5s9-nsMVSjChTu6DyZ0w-g)
 ### [息壤菌](/eHTO37Q9SXaNdr_TaQMVzA)
+### [幻光貝](/@IllusionaryNight/幻光貝)
 ## 特有礦物
 ## 其他相關
 :::spoiler
@@ -245,7 +246,9 @@ tags: 區域,幻想世界
 ### [克拉肯](/UmoHydCvQUilsuojRJLfbA)
 ### [壺居蟹](/2Z9V6N7WSESMYjBYPda8Ng)
 ### [霸下](/urn-E7EaSe-F9QjqXPkgYg)
+### [肉丘](/@IllusionaryNight/肉丘)
 ## 常見生物
+### [納迦](/@IllusionaryNight/納迦)
 ## 特有礦物
 ## 其他相關
 :::spoiler
