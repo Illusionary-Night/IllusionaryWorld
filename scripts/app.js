@@ -3,6 +3,7 @@
 const fs = require('fs'), path = require('path'), http = require('http');
 const { spawn } = require('child_process');
 const world = require('./lib/world.js');
+const shelve = require('./lib/shelve');
 
 const dir = process.env.REVIEW_DIR || path.join(world.root, 'review');
 fs.mkdirSync(dir, { recursive: true });
@@ -20,7 +21,7 @@ const live = () => {
   return {
     sig: cache.sig, online: Date.now() - hb < 6000,
     questions: readJson('questions.json', { batch: '', title: '', questions: [] }),
-    inbox: readJson('inbox.json', []), proposals: world.loadProposals(), decisions: world.loadDecisions(),
+    inbox: readJson('inbox.json', []), proposals: world.loadProposals(), shelved: { proposals: world.loadProposals('封存'), questions: shelve.shelvedQuestions() }, decisions: world.loadDecisions(),
   };
 };
 
@@ -73,7 +74,11 @@ const server = http.createServer((req, res) => {
         const items = Array.isArray(data?.items) ? data.items : [data];
         if (!items.length || items.length > 50 || items.some(x => !x || typeof x.type !== 'string')) return send(400, 'text/plain', 'bad request');
         let n = inbox.reduce((m, x) => Math.max(m, x.n), 0);
-        for (const it of items) inbox.push({ n: ++n, at: new Date().toISOString(), type: it.type, payload: it.payload || {}, done: false });
+        for (const it of items) {
+          const msg = { n: ++n, at: new Date().toISOString(), type: it.type, payload: it.payload || {}, done: false };
+          try { shelve.apply(msg); } catch (e) { console.error(e); }
+          inbox.push(msg);
+        }
         fs.writeFileSync(P('inbox.json'), JSON.stringify(inbox, null, 2) + '\n');
         return send(200, 'application/json', JSON.stringify({ n }));
       }

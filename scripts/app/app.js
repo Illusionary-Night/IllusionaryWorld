@@ -72,7 +72,7 @@ async function refreshLive() {
   detectNew();
   if (W && L.sig !== W.sig) { await refreshWorld(); route(true); }
   renderChrome();
-  const sig = JSON.stringify([L.inbox, L.questions, L.proposals, L.decisions]);
+  const sig = JSON.stringify([L.inbox, L.questions, L.proposals, L.shelved, L.decisions]);
   if (sig === liveSig) return;
   liveSig = sig;
   if (current === 'tasks' || current === 'review') renderLiveParts();
@@ -443,7 +443,7 @@ function proposalCard(p) {
   note.value = d.note;
   const key = 'proposal:' + p.id, st = staged(key);
   const act = verdict => () => {
-    if (verdict !== '收' && !d.note.trim()) { toast('請在框裡寫原因或修改方向'); note.focus(); return; }
+    if (verdict !== '收' && verdict !== '封存' && !d.note.trim()) { toast('請在框裡寫原因或修改方向'); note.focus(); return; }
     stage('proposal', { id: p.id, verdict, note: d.note.trim(), dropped: p.added.filter((_, i) => !d.keep[i]) }, `${p.id}：${verdict}`, key);
   };
   return h('div', { class: 'card' },
@@ -456,7 +456,7 @@ function proposalCard(p) {
     d.full ? h('div', { style: 'border-top:1px solid var(--line); padding-top:8px' }, md(p.content), h('div', { class: 'muted' }, '依據原文：'), h('ul', {}, p.basis.map(b => h('li', { class: 'muted' }, b)))) : null,
     sent ? h('div', { class: 'row' }, h('span', { class: 'tag mute' }, `已送出「${sent.payload.verdict}」，等 Claude 處理`), h('button', { class: 'ghost', onclick: async () => { await fetch('/api/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n: sent.n }) }); refreshLive(); } }, '撤回'))
       : st ? h('div', { class: 'row' }, h('span', { class: 'tag gap' }, `已暫存「${st.payload.verdict}」，還沒送出`), h('button', { class: 'ghost', onclick: () => unstage(key) }, '取消暫存'))
-      : h('div', {}, note, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'fill', onclick: act('收') }, '收（採納打勾的）'), h('button', { onclick: act('改') }, '照我寫的修改再收'), h('button', { class: 'danger', onclick: act('退') }, '退回'))));
+      : h('div', {}, note, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'fill', onclick: act('收') }, '收（採納打勾的）'), h('button', { onclick: act('改') }, '照我寫的修改再收'), h('button', { class: 'danger', onclick: act('退') }, '退回'), h('button', { class: 'ghost', title: '移到「問題」頁，暫時不處理', onclick: act('封存') }, '封存'))));
 }
 
 function questionCards(qs) {
@@ -470,7 +470,7 @@ function questionCards(qs) {
     return h('div', { class: 'card', id: 'q-' + q.id, style: sent ? 'opacity:.55' : '' },
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, `${i + 1}　${q.question}`), sent ? h('span', { class: 'tag mute' }, sent.done ? '已處理' : '已送出，等 Claude 處理') : q.scope ? h('span', { class: 'tag mute' }, q.scope) : null),
       h('div', { class: 'quotes' }, (q.quotes || []).map(x => h('blockquote', {}, h('cite', {}, x.source), x.text))),
-      [...q.options, { key: 'later', label: '先放著' }].map(o => h('label', { class: 'opt' },
+      [...q.options, { key: 'later', label: '先放著' }, { key: 'shelve', label: '封存', detail: '移到「問題」頁，暫時不處理；之後可以拿回來。' }].map(o => h('label', { class: 'opt' },
         h('input', { type: 'radio', name: q.id, checked: a.choice === o.key, disabled: !!sent, onchange: () => { a.choice = o.key; updateCount(); } }),
         h('div', {}, h('div', {}, o.label, o.key === q.recommend ? h('span', { class: 'tag mint', style: 'margin-left:8px' }, '建議') : null),
           o.detail ? h('div', { class: 'muted' }, o.detail) : null, o.writes ? h('div', { class: 'writes' }, '寫入正典：「' + o.writes + '」') : null))),
@@ -508,6 +508,20 @@ function viewIssues(main) {
         h('div', { class: 'chips', style: 'margin-top:6px' }, is.entries.map(k => h('span', { class: 'chip', onclick: () => go('#/codex/' + k) }, W.nodes[k].name)))));
     }
   }
+  const sh = L?.shelved || { proposals: [], questions: [] };
+  const back = (kind, id, title) => {
+    const key = 'unshelve:' + id;
+    return staged(key) ? h('span', {}, h('span', { class: 'tag gap' }, '已暫存'), ' ', h('a', { class: 'ref', style: 'color:var(--muted);cursor:pointer', onclick: () => unstage(key) }, '取消'))
+      : h('button', { onclick: () => stage('unshelve', { kind, id }, '拿回待審：' + title, key) }, '拿回待審');
+  };
+  wrap.append(h('h2', { style: 'margin:22px 0 10px' }, `封存（${sh.proposals.length + sh.questions.length}）`));
+  if (!sh.proposals.length && !sh.questions.length) wrap.append(h('div', { class: 'muted' }, '沒有'));
+  for (const p of sh.proposals) wrap.append(h('div', { class: 'card', style: 'padding:14px 18px' },
+    h('div', { class: 'row' }, h('span', { class: 'tag mute' }, '提案'), h('b', { class: 'grow' }, p.title), back('proposal', p.id, p.id)),
+    h('details', {}, h('summary', { class: 'muted' }, '看內容'), md(p.content))));
+  for (const x of sh.questions) wrap.append(h('div', { class: 'card', style: 'padding:14px 18px' },
+    h('div', { class: 'row' }, h('span', { class: 'tag mute' }, '題目'), h('b', { class: 'grow' }, x.question.question), back('question', x.key, x.question.question.slice(0, 20))),
+    x.note ? h('div', { class: 'muted' }, '備註：' + x.note) : null));
   wrap.append(h('h2', { style: 'margin:26px 0 10px' }, '機械檢查（report.md）'),
     h('table', {}, W.report.map(r => h('tr', {}, h('td', {}, r.name), h('td', { style: `color:${r.n ? 'var(--gap)' : 'var(--muted)'}` }, r.n)))),
     h('p', { class: 'muted' }, '這些是形式上的問題（寫法不一、重號等），可能有誤判。要整批處理，到「指令」。'));
@@ -529,7 +543,7 @@ function viewTasks(main) {
     h('h2', {}, '收件匣'), h('div', { id: 'taskbox' }))));
   renderLiveParts();
 }
-const LABEL = { answers: '送出答案', proposal: '提案回覆', note: '留言', task: '指令', issue: '問題' };
+const LABEL = { answers: '送出答案', proposal: '提案回覆', note: '留言', task: '指令', issue: '問題', unshelve: '拿回待審' };
 function summary(x) {
   const p = x.payload;
   if (x.type === 'task') return `${TASK[p.task] || p.task}${p.scope ? '：' + p.scope : ''}`;
@@ -537,6 +551,7 @@ function summary(x) {
   if (x.type === 'proposal') return `${p.id}：${p.verdict}${p.note ? '（' + p.note.slice(0, 30) + '）' : ''}`;
   if (x.type === 'note') return `${p.entry || ''}${p.quote ? '「' + p.quote.slice(0, 20) + '…」' : ''}：${p.text.slice(0, 40)}`;
   if (x.type === 'issue') return `${p.title}：${p.action}`;
+  if (x.type === 'unshelve') return `${p.kind === 'proposal' ? p.id : '題目'}：拿回待審`;
   return '';
 }
 function renderInbox(box) {

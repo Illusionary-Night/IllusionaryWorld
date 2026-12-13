@@ -70,7 +70,7 @@ function loadIssues() {
   return out;
 }
 
-function loadProposals() {
+function loadProposals(want = '待審') {
   return ls('proposals', /^P\d+.*\.md$/).map(f => {
     const t = rd(f);
     const sec = {};
@@ -81,7 +81,7 @@ function loadProposals() {
       status: (t.match(/狀態：\s*(.+)/) || [, ''])[1].trim(), type: (t.match(/類型：\s*(.+)/) || [, ''])[1].trim(),
       ask: sec['要你決定的事'] || '', content: sec['內容'] || '', basis: list(sec['依據原文']), added: list(sec['新增的設定']), doubts: list(sec['衝突與疑慮']),
     };
-  }).filter(p => p.status === '待審');
+  }).filter(p => p.status.startsWith(want));
 }
 
 function loadDecisions() {
