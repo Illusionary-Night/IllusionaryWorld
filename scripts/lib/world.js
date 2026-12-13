@@ -49,6 +49,7 @@ function loadEntries() {
   for (const e of byHeading(enc, 3)) E.push({ ...e, kind: 'term', file: '百科辭典.txt', id: '' });
   for (const e of byHeading(enc, 2, /^[ㄅ-ㄩ]$|^百科辭典$/, true)) E.push({ ...e, kind: 'term', file: '百科辭典.txt', id: '' });
   for (const e of byHeading(src('法則問答.txt'), 2)) E.push({ ...e, kind: 'rule', file: '法則問答.txt', id: '' });
+  E.push(...pages(src('術式.txt'), 'spell', '術式.txt'));
   const spell = src('法術概論.txt');
   for (const e of byHeading(spell, 1, /^法術概論$/)) E.push({ ...e, kind: 'spell', file: '法術概論.txt', id: '' });
   for (const e of byHeading(spell, 3)) E.push({ ...e, kind: 'spell', file: '法術概論.txt', id: '' });
