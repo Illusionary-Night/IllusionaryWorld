@@ -73,6 +73,7 @@
 | A0067 | 馬鹿 | source/魔物圖鑑.txt |
 | A0068 | 肉丘 | source/魔物圖鑑.txt |
 | A0069 | 徑草 | source/魔物圖鑑.txt |
+| A0071 | 燼蝸 | canon/新物種.md |
 | B0001 | 心靈潛伏者 | source/魔物圖鑑.txt |
 | B0002 | 元素巨靈 | source/魔物圖鑑.txt |
 | B0003 | 旱魃 | source/魔物圖鑑.txt |
