@@ -106,20 +106,18 @@ disqus: hackmd
 ## 特有生物
 ### [迷鹿](/@IllusionaryNight/迷鹿)
 ### [鏡像史萊姆](/@IllusionaryNight/史萊姆)
-### [蔓金苔](/@IllusionaryNight/蔓金苔)
-### [血苓](/@IllusionaryNight/血苓)
-### [苓蟄](/@IllusionaryNight/苓蟄)
-### [徒花](/@IllusionaryNight/徒花)
 ### [靈燭南瓜](/@IllusionaryNight/靈燭南瓜)
 ## 常見生物
+### [徒花](/@IllusionaryNight/徒花)
+### [蔓金苔](/@IllusionaryNight/蔓金苔)
+### [苓蟄](/@IllusionaryNight/苓蟄)
+### [血苓](/@IllusionaryNight/血苓)
 ### [哥布林](/@IllusionaryNight/哥布林)
 ### [圖藤](/@IllusionaryNight/圖藤)
 ### [藤戍藷](/@IllusionaryNight/藤戍藷)
 ### [山牙獸](/@IllusionaryNight/山牙獸)
 ### [迷魂芒](/@IllusionaryNight/迷魂芒)
-### [縛菟](/@IllusionaryNight/縛菟)
 ### [驚雷果](/@IllusionaryNight/驚雷果)
-### [A0021](/@IllusionaryNight/A0021)
 ### [徑草](/@IllusionaryNight/徑草)
 :::
 ---
