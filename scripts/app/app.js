@@ -358,7 +358,8 @@ function reviewParts() {
 
 function proposalCard(p) {
   const sent = (L.inbox || []).find(x => x.type === 'proposal' && x.payload.id === p.id && !x.done);
-  const d = draft[p.id] ||= { keep: p.added.map(() => true), note: '', full: false };
+  const d = draft[p.id + '\n' + p.content] ||= // 提案改版後，舊的勾選和留言不沿用
+    { keep: p.added.map(() => true), note: '', full: false };
   const note = h('textarea', { placeholder: '退回的原因，或要怎麼修改…', value: d.note, oninput: e => { d.note = e.target.value; } });
   note.value = d.note;
   const key = 'proposal:' + p.id, st = staged(key);
