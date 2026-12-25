@@ -78,3 +78,7 @@
 - 不做任何產生費用的事（付費 API、付費服務）。
 - 目前沒有遠端 repo、沒有排程。建立 GitHub repo、推送、設定自動排程，都要先問作者。建 repo 時預設私有。
 - 原文含未發表的設定與他人暱稱，不要送到外部服務。
+
+## 對外網頁
+
+`node scripts/export.js` 產生 `docs/`（GitHub Pages 發布來源）。只含 `source/` 與 `canon/`，不含提案、問題、決策。`changelog.md` 是「最近更新」的來源，只收大修改與新建；`site-hidden.txt` 列出不公開的條目。

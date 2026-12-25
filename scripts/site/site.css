@@ -1,0 +1,13 @@
+/* 對外網頁：疊在觀測台樣式上 */
+.home h1 { font-size:30px; letter-spacing:.1em; margin:10px 0 6px; }
+.home .lead { color:var(--muted); margin:0 0 26px; }
+.home h2 { font-size:18px; margin:30px 0 8px; border-bottom:1px solid var(--line); padding-bottom:3px; }
+.home p { margin:.5em 0; }
+.start { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
+.start .node { margin:0; }
+.upd { display:flex; gap:12px; align-items:baseline; padding:7px 0; border-bottom:1px solid var(--line); }
+.upd .date { color:var(--muted); font-size:13px; flex:none; width:90px; }
+.upd a { color:var(--mint); cursor:pointer; }
+.more { display:inline-block; margin-top:10px; color:var(--mint); cursor:pointer; }
+.foot-note { color:var(--muted); font-size:12px; margin-top:40px; }
+.sky-search { margin-top:8px; }
