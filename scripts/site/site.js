@@ -69,6 +69,7 @@ function md(text) {
     const l = raw.trimEnd();
     if (/^(:::|---|\{%)/.test(l.trim()) || !l.trim()) { list = null; continue; }
     let m;
+    if ((m = l.match(/^(#{3,6})\s+(\[[^\]]+\]\([^)]*\))\s*$/))) { list = null; let c = box.lastChild; if (!c || !c.classList || !c.classList.contains('chips')) { c = h('div', { class: 'chips' }); box.append(c); } c.append(...inline(m[2]).map(x => x.nodeType ? (x.classList.add('chip'), x) : x)); continue; }
     if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { list = null; box.append(h('h' + Math.min(4, Math.max(2, m[1].length + 1)), {}, inline(m[2].replace(/^編號\s*/, '編號 ')))); continue; }
     if ((m = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)$/))) {
       const ord = /^\s*\d/.test(l);
@@ -114,45 +115,79 @@ function viewUpdates(main) {
 }
 
 // ---------- 圖鑑 ----------
+const LEVEL = { 白: '#e9e7e2', 紅: '#ff6b6b', 橙: '#f0a35e', 黃: '#f5e08a', 綠: '#6cc2a8', 藍: '#6aa7e8', 紫: '#b79df0', 黑: '#8f8d87' };
+const ORDER = ['species', 'region', 'rule', 'term', 'spell', 'canon'];
 const codexState = { q: '', kind: 'all' };
+const plain = n => n.replace(/（.*$/, '');
+
+// 取出物種頁開頭的「編號」「影響等級」，從內文拿掉，改放在標題下的資訊列
+function split(e) {
+  let body = e.body, level = '';
+  if (e.kind === 'species') {
+    const m = body.match(/^\s*#+\s*影響等級\s*[:：]\s*(\S+?)色?\s*$/m);
+    if (m) { level = m[1]; body = body.replace(m[0], ''); }
+    body = body.replace(/^\s*#+\s*編號\s*[A-Z]\d{4}\s*$/m, '');
+  }
+  return { body, level };
+}
+
+function meta(e, level) {
+  const row = h('div', { class: 'meta' });
+  if (e.id) row.append(h('span', { class: 'tag' }, '編號 ' + e.id));
+  if (level) row.append(h('span', { class: 'tag', style: `color:${LEVEL[level] || '#8f8d87'}` }, '影響等級 ' + level));
+  const near = kind => [...new Set(backlinks.get(e.key) || [])].filter(j => W.nodes[j].kind === kind);
+  const regions = e.kind === 'species' ? near('region') : [];
+  if (regions.length) row.append(h('span', { class: 'muted' }, '分佈：'), ...regions.map(j => h('span', { class: 'chip', onclick: () => go('#/codex/' + j) }, plain(W.nodes[j].name))));
+  return row.childNodes.length ? row : null;
+}
+
 function viewCodex(main, arg) {
   const items = h('div', { class: 'items' });
   const reader = h('div', { class: 'reader' });
   const sel = arg !== undefined && W.entries[+arg] ? +arg : null;
+  if (sel != null && codexState.kind !== 'all' && W.entries[sel].kind !== codexState.kind) codexState.kind = 'all';
   const search = h('input', { type: 'search', placeholder: '搜尋名稱或內文…', value: codexState.q, oninput: e => { codexState.q = e.target.value.trim(); fill(); } });
-  const sel2 = h('select', { onchange: e => { codexState.kind = e.target.value; fill(); }, style: 'background:#000;color:inherit;border:1px solid var(--line);border-radius:8px;padding:6px' },
-    ['all', ...Object.keys(KIND)].map(k => h('option', { value: k, selected: k === codexState.kind }, k === 'all' ? '全部類型' : KIND[k][0])));
+  const count = k => W.entries.filter(e => k === 'all' || e.kind === k).length;
+  const tabs = h('div', { class: 'tabs' });
+  const drawTabs = () => tabs.replaceChildren(...['all', ...ORDER].map(k => h('a', { class: k === codexState.kind ? 'on' : '', onclick: () => { codexState.kind = k; drawTabs(); fill(); } },
+    (k === 'all' ? '全部' : KIND[k][0]), h('small', {}, count(k)))));
+  function row(e) {
+    return h('div', { class: 'item' + (e.key === sel ? ' on' : ''), onclick: () => go('#/codex/' + e.key) },
+      h('i', { style: `background:${KIND[e.kind][1]}` }), plain(e.name), h('small', {}, e.id || ''));
+  }
   function fill() {
     const q = codexState.q;
-    const list = W.entries.filter(e => (codexState.kind === 'all' || e.kind === codexState.kind) && (!q || e.name.includes(q) || e.body.includes(q)))
-      .sort((a, b) => (q ? (b.name.includes(q) - a.name.includes(q)) : 0));
-    items.replaceChildren(...list.slice(0, 400).map(e => h('div', { class: 'item' + (e.key === sel ? ' on' : ''), onclick: () => go('#/codex/' + e.key) },
-      h('i', { style: `background:${KIND[e.kind][1]}` }), e.name, h('small', {}, e.id || KIND[e.kind][0]))));
-    if (!list.length) items.append(h('div', { class: 'empty' }, '沒有符合的條目'));
+    const list = W.entries.filter(e => (codexState.kind === 'all' || e.kind === codexState.kind) && (!q || e.name.includes(q) || e.body.includes(q)));
+    if (q) list.sort((a, b) => (b.name.includes(q) - a.name.includes(q)));
+    else if (codexState.kind === 'species') list.sort((a, b) => a.id.localeCompare(b.id));
+    items.replaceChildren();
+    if (!list.length) { items.append(h('div', { class: 'empty' }, '沒有符合的條目')); return; }
+    if (codexState.kind === 'all' && !q) {
+      for (const k of ORDER) { const g = list.filter(e => e.kind === k); if (g.length) items.append(h('div', { class: 'gh', style: `color:${KIND[k][1]}` }, `${KIND[k][0]}　${g.length}`), ...g.map(row)); }
+    } else items.append(...list.slice(0, 400).map(row));
   }
-  main.append(h('div', { class: 'codex' }, h('div', { class: 'list' }, h('div', { class: 'top' }, search, sel2), items), reader));
-  fill();
+  main.append(h('div', { class: 'codex' }, h('div', { class: 'list' }, h('div', { class: 'top' }, search, tabs), items), reader));
+  drawTabs(); fill();
   const active = items.querySelector('.on'); if (active) active.scrollIntoView({ block: 'center' });
   if (sel == null) { reader.append(h('div', { class: 'empty' }, `從左邊挑一個條目，共 ${W.entries.length} 個。`)); return; }
-  const e = W.entries[sel];
+  const e = W.entries[sel], { body, level } = split(e);
   const amend = W.entries.filter(x => x.kind === 'canon' && x.key !== sel && (x.name.includes(e.name) || e.name.includes(x.name)));
-  reader.append(h('div', { class: 'doc' },
-    h('div', { class: 'row' }, h('h1', { class: 'grow' }, e.name), h('span', { class: 'tag', style: `color:${KIND[e.kind][1]}` }, KIND[e.kind][0]), h('button', { class: 'ghost', onclick: () => go('#/sky/' + sel) }, '看關係圖')),
-    h('p', { class: 'sub' }, e.file + (e.id ? '・編號 ' + e.id : '')),
+  const kc = KIND[e.kind][1];
+  reader.append(h('div', { class: 'doc ' + e.kind },
+    h('div', { class: 'row' }, h('h1', { class: 'grow' }, plain(e.name)), h('span', { class: 'tag', style: `color:${kc}` }, KIND[e.kind][0]), h('button', { class: 'ghost', onclick: () => go('#/sky/' + sel) }, '看關係圖')),
+    h('p', { class: 'sub' }, e.file), meta(e, level),
     ...amend.map(a => h('div', { class: 'amend' }, h('span', { class: 'tag gold' }, '補充設定'), ' ', h('b', {}, a.name), md(a.body.split('\n> ')[0].trim()), h('a', { class: 'ref', onclick: () => go('#/codex/' + a.key) }, '看這則補充'))),
-    md(e.body.replace(new RegExp('^\\s*#{1,3}\\s+\\[?' + e.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^\\n]*\\n'), '')),
+    md(body.replace(new RegExp('^\\s*#{1,3}\\s+\\[?' + e.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^\\n]*\\n'), '')),
     backlinks.get(sel)?.length ? h('div', {}, h('h3', {}, '相關條目'), h('div', { class: 'chips' }, [...new Set(backlinks.get(sel))].map(j => h('span', { class: 'chip', onclick: () => go('#/codex/' + j) }, W.nodes[j].name)))) : null));
   reader.scrollTop = 0;
 }
 
 // ---------- 關係圖 ----------
-let skyLast = null, skyObserver = null;
-function stopSky() { skyObserver?.disconnect(); skyObserver = null; }
+// 一次看一個條目。有明確連結的，按類型分組並寫出出處；只在內文提到名字的，收成一排名字。
+let skyLast = null;
+function stopSky() {}
 const GROUPS = [
-  { side: 'left', title: '地區', kinds: ['region'] },
-  { side: 'left', title: '法則與名詞', kinds: ['rule', 'term', 'spell'] },
-  { side: 'right', title: '物種', kinds: ['species'] },
-  { side: 'right', title: '補充設定', kinds: ['canon'] },
+  ['region', '地區'], ['species', '物種'], ['rule', '法則問答'], ['term', '百科名詞'], ['spell', '法術'], ['canon', '補充設定'],
 ];
 function neighbours(k) {
   const out = new Map();
@@ -162,16 +197,12 @@ function neighbours(k) {
     if (a === k) for (const x of list) add(b, { dir: '→', ...x });
     if (b === k) for (const x of list) add(a, { dir: '←', ...x });
   }
-  const me = W.nodes[k], names = [me.name, ...(W.entries[k]?.aliases || [])].filter(n => n.length > 1);
+  const names = [W.nodes[k].name, ...(W.entries[k]?.aliases || [])].filter(n => n.length > 1);
   for (const e of W.entries) {
     if (e.key === k || out.has(e.key)) continue;
     const inOther = names.find(n => e.body.includes(n));
     const inMine = e.name.length > 1 && W.entries[k]?.body.includes(e.name);
-    if (!inOther && !inMine) continue;
-    const body = inOther ? e.body : W.entries[k].body, word = inOther || e.name;
-    const line = body.split('\n').find(l => l.includes(word) && !/^\s*#/.test(l)) || '';
-    const at = line.indexOf(word);
-    add(e.key, { dir: inOther ? '←' : '→', section: '內文提到', weak: true, text: line.slice(Math.max(0, at - 30), at + 50).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') });
+    if (inOther || inMine) add(e.key, { weak: true });
   }
   return out;
 }
@@ -179,7 +210,7 @@ function skySearch() {
   const box = h('div', { class: 'sky-results' });
   const input = h('input', { type: 'search', placeholder: '換一個條目：輸入名稱…', oninput: e => {
     const q = e.target.value.trim();
-    box.replaceChildren(...(q ? W.nodes.filter(n => n.name.includes(q)).slice(0, 12).map(n => h('span', { class: 'chip', onclick: () => go('#/sky/' + n.key) }, h('i', { style: `background:${KIND[n.kind][1]}` }), n.name)) : []));
+    box.replaceChildren(...(q ? W.nodes.filter(n => n.name.includes(q)).slice(0, 12).map(n => h('span', { class: 'chip', onclick: () => go('#/sky/' + n.key) }, h('i', { style: `background:${KIND[n.kind][1]}` }), plain(n.name))) : []));
   }, onkeydown: e => { if (e.key === 'Enter') box.querySelector('.chip')?.click(); } });
   return h('div', { class: 'sky-search' }, input, box);
 }
@@ -187,10 +218,10 @@ function viewSky(main, arg) {
   const k = arg !== undefined && W.nodes[+arg] ? +arg : skyLast != null && W.nodes[skyLast] ? skyLast : null;
   const page = h('div', { class: 'page' });
   main.append(page);
+  const chip = n => h('span', { class: 'chip', onclick: () => go('#/sky/' + n.key) }, h('i', { style: `background:${KIND[n.kind][1]}` }), plain(n.name));
   if (k == null) {
     const count = W.nodes.map(() => 0);
     for (const [a, b] of W.links) { count[a]++; count[b]++; }
-    const chip = n => h('span', { class: 'chip', onclick: () => go('#/sky/' + n.key) }, h('i', { style: `background:${KIND[n.kind][1]}` }), n.name);
     page.append(h('div', { class: 'wrap' }, h('h1', {}, '關係圖'), h('p', { class: 'sub' }, '挑一個條目，看它和哪些設定相連。'), skySearch(),
       h('h3', {}, '地區'), h('div', { class: 'chips' }, W.nodes.filter(n => n.kind === 'region').map(chip)),
       h('h3', {}, '關係最多的'), h('div', { class: 'chips' }, [...W.nodes].sort((a, b) => count[b.key] - count[a.key]).slice(0, 16).map(chip))));
@@ -198,52 +229,23 @@ function viewSky(main, arg) {
   }
   skyLast = k;
   const node = W.nodes[k], entry = W.entries[k], near = neighbours(k);
-  const cards = [];
-  const card = (j, tags) => {
-    const n = W.nodes[j], strong = tags.filter(t => !t.weak), shown = strong.length ? strong : tags.slice(0, 1);
-    const labels = [...new Set(shown.map(t => (t.weak ? t.section : (t.section || '內文')) + ' ' + t.dir))].slice(0, 3);
-    const text = shown.find(t => t.text)?.text;
-    const el = h('div', { class: 'node' + (strong.length ? '' : ' weak'), style: `--c:${KIND[n.kind][1]}`, onclick: () => go('#/sky/' + j) },
-      h('div', { class: 'row' }, h('b', {}, n.name)),
-      h('div', { class: 'rels' }, labels.map(l => h('span', { class: 'rel' }, l))),
-      text ? h('div', { class: 'why' }, text.replace(/\]\([^)]*\)?/g, '').replace(/[\[*|]/g, ' ').replace(/ {2,}/g, ' ').trim()) : null);
-    cards.push({ el, side: null, weak: !strong.length, color: KIND[n.kind][1] });
-    return el;
+  const strong = [...near].filter(([, t]) => t.some(x => !x.weak)), weak = [...near].filter(([, t]) => t.every(x => x.weak));
+  const card = ([j, tags]) => {
+    const n = W.nodes[j], real = tags.filter(t => !t.weak);
+    const labels = [...new Set(real.map(t => (t.section || '內文') + ' ' + t.dir))].slice(0, 3);
+    const text = real.find(t => t.text)?.text.replace(/\]\([^)]*\)?/g, '').replace(/[\[*|]/g, ' ').replace(/ {2,}/g, ' ').trim();
+    return h('div', { class: 'node', style: `--c:${KIND[n.kind][1]}`, onclick: () => go('#/sky/' + j) },
+      h('b', {}, plain(n.name)), h('div', { class: 'rels' }, labels.map(l => h('span', { class: 'rel' }, l))), text ? h('div', { class: 'why' }, text) : null);
   };
-  const columns = { left: h('div', { class: 'col' }), right: h('div', { class: 'col' }) };
-  for (const g of GROUPS) {
-    const list = [...near].filter(([j]) => g.kinds.includes(W.nodes[j].kind)).sort((a, b) => a[1].every(t => t.weak) - b[1].every(t => t.weak));
-    if (!list.length) continue;
-    const start = cards.length;
-    columns[g.side].append(h('div', { class: 'group' }, h('h3', {}, `${g.title}（${list.length}）`), list.map(([j, t]) => card(j, t))));
-    for (const c of cards.slice(start)) c.side = g.side;
-  }
-  const centre = h('div', { class: 'centre', style: `--c:${KIND[node.kind][1]}` },
-    h('span', { class: 'tag', style: `color:${KIND[node.kind][1]}` }, KIND[node.kind][0]), h('h2', {}, node.name),
-    h('div', { class: 'muted' }, entry.file + (entry.id ? '・' + entry.id : '')),
-    h('div', { class: 'muted' }, near.size ? `${near.size} 個相關條目` : '沒有任何相連的條目'),
-    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => go('#/codex/' + k) }, '打開條目')));
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  const map = h('div', { class: 'map' }, svg, columns.left, h('div', { class: 'mid' }, centre), columns.right);
-  page.append(skySearch(), h('div', { class: 'muted', style: 'text-align:center; margin-bottom:10px' }, '→ 這一頁提到對方　← 對方頁面提到這一頁　虛線＝只在內文出現名字　點任一個換焦點'), map);
-  const draw = () => {
-    const base = map.getBoundingClientRect(), c = centre.getBoundingClientRect();
-    svg.setAttribute('width', base.width); svg.setAttribute('height', map.scrollHeight);
-    svg.replaceChildren(...cards.map(x => {
-      const r = x.el.getBoundingClientRect(), left = x.side === 'left';
-      const x1 = (left ? c.left : c.right) - base.left, y1 = c.top + c.height / 2 - base.top;
-      const x2 = (left ? r.right : r.left) - base.left, y2 = r.top + r.height / 2 - base.top, m = (x1 + x2) / 2;
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', `M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`);
-      path.setAttribute('stroke', x.color);
-      if (x.weak) path.setAttribute('stroke-dasharray', '4 5');
-      return path;
-    }));
-  };
-  skyObserver = new ResizeObserver(draw);
-  skyObserver.observe(map);
-  page.onscroll = draw;
-  draw();
+  const groups = GROUPS.map(([kind, title]) => [title, strong.filter(([j]) => W.nodes[j].kind === kind)]).filter(([, l]) => l.length);
+  page.append(h('div', { class: 'wrap' }, skySearch(),
+    h('div', { class: 'centre2', style: `--c:${KIND[node.kind][1]}` },
+      h('span', { class: 'tag', style: `color:${KIND[node.kind][1]}` }, KIND[node.kind][0]), h('h2', {}, plain(node.name)),
+      h('div', { class: 'muted' }, entry.file + (entry.id ? '・' + entry.id : '') + `　${strong.length} 個明確相連、${weak.length} 個只在內文提到`),
+      h('button', { onclick: () => go('#/codex/' + k) }, '打開條目')),
+    h('p', { class: 'muted' }, '→ 這一頁提到對方　← 對方頁面提到這一頁。點任一個換焦點。'),
+    groups.length ? groups.map(([title, list]) => h('div', { class: 'group' }, h('h3', {}, `${title}（${list.length}）`), h('div', { class: 'cards' }, list.map(card)))) : h('p', { class: 'muted' }, '沒有明確連結的條目。'),
+    weak.length ? h('div', { class: 'group' }, h('h3', {}, `只在內文提到名字（${weak.length}）`), h('div', { class: 'chips' }, weak.map(([j]) => chip(W.nodes[j])))) : null));
 }
 
 fetch('data.json').then(r => r.json()).then(d => { W = d; indexWorld(); route(); });
