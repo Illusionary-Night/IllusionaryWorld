@@ -134,17 +134,23 @@ function advStatus(s) {
       h('p', { class: 'muted' }, '準則要按「送出行動」或「更新行動」才會存起來。')));
 }
 
-// 筆記：一行一則「類別｜內容」，同類放一起；舊的分號長句也拆成清單
+// 可收合的區塊；開著或收著記在瀏覽器裡
+function advFold(key, title, count, ...body) {
+  return h('details', { class: 'adv-fold', open: advStore.get('open:' + key) === '1', ontoggle: e => advStore.set('open:' + key, e.target.open ? '1' : '') },
+    h('summary', {}, h('span', {}, title), h('small', {}, count)), h('div', { class: 'adv-fold-body' }, body.flat(Infinity)));
+}
+
+// 筆記：一行一則「類別｜內容」，同類放一起；舊的分號長句也拆開
 function advNotes(note) {
   if (!note) return null;
-  const groups = new Map();
-  for (const item of note.split(/\n|；(?![^（]*）)/).map(x => x.trim()).filter(Boolean)) {
+  const groups = new Map(), items = note.split(/\n|；(?![^（]*）)/).map(x => x.trim()).filter(Boolean);
+  for (const item of items) {
     const [kind, rest] = item.includes('｜') ? item.split('｜') : ['其他', item];
     if (!groups.has(kind)) groups.set(kind, []);
     groups.get(kind).push(rest);
   }
-  return h('div', { class: 'adv-notes' }, [...groups].map(([kind, items]) =>
-    h('div', { class: 'adv-note-group' }, h('span', { class: 'muted' }, kind), h('ul', {}, items.map(x => h('li', {}, x))))));
+  return advFold('notes', '筆記', `${items.length} 則`, [...groups].map(([kind, list]) =>
+    h('section', { class: 'adv-group' }, h('h4', {}, kind), list.map(x => h('p', {}, x)))));
 }
 
 // 認識的人和答應過的事，由主持人結算時整理
@@ -152,9 +158,9 @@ function advBonds(st, day) {
   const people = st.people || [], promises = st.promises || [];
   if (!people.length && !promises.length) return null;
   const due = x => !x.due ? '' : x.due >= day ? `（第 ${x.due} 天前，還有 ${x.due - day} 天）` : `（原定第 ${x.due} 天，已過期）`;
-  return h('details', { class: 'adv-bonds' }, h('summary', { class: 'more' }, `▸ 人物與約定（${people.length} 人、${promises.length} 件事）`),
-    promises.length ? [h('h3', {}, '約定與期限'), h('ul', {}, promises.map(x => h('li', {}, x.text, h('span', { class: 'muted' }, due(x)))))] : null,
-    people.length ? [h('h3', {}, '認識的人'), h('ul', {}, people.map(x => h('li', {}, h('b', {}, x.name), '　', x.note)))] : null);
+  return advFold('bonds', '人物與約定', `${people.length} 人・${promises.length} 件事`,
+    promises.length ? h('section', { class: 'adv-group' }, h('h4', {}, '約定與期限'), promises.map(x => h('p', {}, x.text, h('span', { class: 'muted' }, due(x))))) : null,
+    people.length ? h('section', { class: 'adv-group' }, h('h4', {}, '認識的人'), people.map(x => h('p', {}, h('b', {}, x.name), h('span', { class: 'muted' }, '　' + x.note)))) : null);
 }
 
 function advForm(button, send) {
@@ -174,9 +180,9 @@ function advStory(s) {
   const story = [...s.story].reverse();
   return [
     h('h2', {}, '目前劇情'),
+    // 只攤開最新一天，之前的收在上面這一列
+    story.length > 1 ? advFold('history', `之前的劇情`, `${story.length - 1} 天`, story.slice(1).map(entry)) : null,
     story.length ? entry(story[0]) : h('p', { class: 'muted' }, '你在荒漠邊緣的商隊營地：幾頂帳篷、一口深井，再過去就是半沙半土的地面。故事從你的第一個行動開始。'),
-    story.length > 1 ? entry(story[1]) : null,
-    story.length > 2 ? h('details', {}, h('summary', { class: 'more' }, `▸ 更早的劇情（${story.length - 2} 天）`), story.slice(2).map(entry)) : null,
   ];
 }
 

@@ -198,8 +198,6 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv-gm-tips { max-width:420px; border:1px solid var(--line); border-radius:10px; padding:4px 14px; margin-top:8px; font-size:14px; }
 .adv-gm-tips ul { padding-left:20px; margin:4px 0; }
 .adv-check { display:inline-flex; gap:4px; align-items:center; font-size:14px; }
-.adv-bonds ul { padding-left:20px; margin:4px 0; }
-.adv-bonds h3 { font-size:14px; margin:10px 0 2px; }
 .adv-risk { font-size:13px; color:var(--muted); padding-left:20px; margin:4px 0; }
 
 .adv [hidden] { display:none !important; }
@@ -208,8 +206,15 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv-help h3 { font-size:14px; margin:10px 0 2px; }
 .adv-help ul { margin:2px 0; padding-left:20px; }
 
-.adv-notes { border:1px solid var(--line); border-radius:10px; padding:4px 14px; margin:12px 0 0; font-size:14px; }
-.adv-note-group { display:flex; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
-.adv-note-group:last-child { border-bottom:0; }
-.adv-note-group > span { width:64px; flex:none; }
-.adv-note-group ul { margin:0; padding-left:18px; }
+
+.adv-fold { border:1px solid var(--line); border-radius:10px; margin:12px 0 0; background:var(--panel); }
+.adv-fold > summary { display:flex; align-items:center; gap:10px; padding:10px 14px; cursor:pointer; list-style:none; font-weight:700; }
+.adv-fold > summary::-webkit-details-marker { display:none; }
+.adv-fold > summary::before { content:'▸'; color:var(--mint); }
+.adv-fold[open] > summary::before { content:'▾'; }
+.adv-fold > summary small { margin-left:auto; font-weight:400; color:var(--muted); font-size:12px; }
+.adv-fold-body { border-top:1px solid var(--line); padding:2px 14px 10px; }
+.adv-group h4 { margin:12px 0 4px; font-size:12px; font-weight:400; letter-spacing:.15em; color:var(--mint); }
+.adv .adv-group p { margin:0; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; line-height:1.6; }
+.adv .adv-group p:last-child { border-bottom:0; }
+.adv-fold .adv-turn { background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:4px 0 10px; }
