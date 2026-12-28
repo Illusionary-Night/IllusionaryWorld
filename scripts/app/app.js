@@ -612,15 +612,17 @@ function viewPlay(main) {
   }
 
   // 世界紀事：可以依天數、地點、角色排
-  let order = 'day';
+  let order = 'day', view = '';
   const region = p => (p.match(/深晶商隊|邊路商隊|甕村|灰井驛|鹽倉|三岔集/) || [p])[0];
   function chronicle(list) {
     const node = h('details', { style: 'border:1px solid var(--line); border-radius:12px; padding:12px 18px; margin:14px 0' });
     const body = h('div');
     const line = x => h('li', {}, h('b', {}, `第 ${x.day} 天`), `　${x.place}　`, x.what,
-      h('div', { class: 'muted' }, [x.who, x.seen && '旁人看到：' + x.seen].filter(Boolean).join('　')));
+      h('div', { class: 'muted' }, [x.who, x.seen && '旁人看到：' + x.seen].filter(Boolean).join('　')),
+      (x.cross || []).map(c => h('div', { style: 'color:var(--mint); font-size:14px' }, c)));
     const draw = () => {
-      const sorted = [...list].sort((a, b) => a.day - b.day);
+      const mine = x => !view || x.who === view || (x.cross || []).some(c => c.split(' ')[1] === view);
+      const sorted = list.filter(mine).sort((a, b) => a.day - b.day);
       const groups = new Map();
       for (const x of sorted) {
         const key = order === 'place' ? region(x.place) : order === 'who' ? x.who : '';
@@ -630,6 +632,8 @@ function viewPlay(main) {
       body.replaceChildren(
         h('div', { class: 'row' }, ...[['day', '依天數'], ['place', '依地點'], ['who', '依角色']].map(([k, label]) =>
           h('button', { class: order === k ? 'fill' : 'ghost', onclick: () => { order = k; draw(); } }, label))),
+        h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted' }, '看誰的世界'), ...['', ...new Set(list.map(x => x.who))].map(who =>
+          h('button', { class: view === who ? 'fill' : 'ghost', onclick: () => { view = who; draw(); } }, who || '全部'))),
         ...[...groups].flatMap(([key, items]) => [key ? h('h3', {}, key) : null, h('ul', {}, items.map(line))]).filter(Boolean));
     };
     draw();

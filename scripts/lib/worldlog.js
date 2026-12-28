@@ -1,4 +1,4 @@
-// 世界紀事（game/結算/世界紀事.md）：每行「- 第 N 天｜地點｜發生了什麼｜旁人看得到什麼｜來自誰」
+// 世界紀事（game/結算/世界紀事.md）：每行「- 第 N 天｜地點｜發生了什麼｜旁人看得到什麼｜來自誰｜（跨線）進入或改寫 ○○ 第 n 天」
 const fs = require('fs'), path = require('path');
 const file = path.join(__dirname, '..', '..', 'game', '結算', '世界紀事.md');
 const LINE = /^- 第 (\d+) 天｜/;
@@ -7,8 +7,8 @@ function read() {
   let text = '';
   try { text = fs.readFileSync(file, 'utf8').replace(/\r/g, ''); } catch {}
   return text.split('\n').filter(l => LINE.test(l)).map(l => {
-    const [, place = '', what = '', seen = '', who = ''] = l.split('｜');
-    return { day: +l.match(LINE)[1], place, what, seen, who };
+    const [, place = '', what = '', seen = '', who = '', ...cross] = l.split('｜');
+    return { day: +l.match(LINE)[1], place, what, seen, who, cross };
   });
 }
 
