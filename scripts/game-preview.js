@@ -17,7 +17,7 @@ const sheet = {
 const props = { ADMIN_KEY: 'local-key', JOIN_WORD: '試玩' };
 const gas = {
   SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet }) },
-  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null }) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   Utilities: {
     getUuid: () => crypto.randomUUID(),

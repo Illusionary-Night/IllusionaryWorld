@@ -3,6 +3,10 @@
 var FIELDS = ['goal', 'plan', 'experiment'];
 var MAX_IFS = 8;
 var MAX_PLAYERS = 8;
+// 玩家可自行加開的欄位：只寫今天的、每天沿用的
+var DAILY_EXTRA = ['thought', 'say', 'guess'];
+var KEPT_EXTRA = ['attitude', 'gamble'];
+var TOGGLES = ['experiment', 'ifs', 'thought', 'say', 'guess', 'attitude', 'gamble', 'combat'];
 
 // 在編輯器裡手動執行一次，會在執行紀錄印出管理金鑰與加入通關語
 function setup() {
@@ -21,7 +25,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, overview: opOverview };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -67,7 +71,7 @@ function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true, v: 2 }; // v 讓網頁知道後端收得下哪些欄位
+  var db = load(), out = { ok: true, v: 3, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
@@ -78,6 +82,16 @@ function opState(q) {
     out.last = last && last.value.resolved ? last.value : null;
   }
   return out;
+}
+
+// 主持人多久沒來看、最久的行動等了多久（秒）。網頁靠這兩個數字判斷主持人是不是睡著了
+function gmStatus(db) {
+  var seen = Number(PropertiesService.getScriptProperties().getProperty('GM_SEEN')) || 0, now = Date.now();
+  var at = list(db, 'a:').filter(function (a) { return !a.resolved && a.at; }).map(function (a) { return a.at; });
+  return {
+    idle: seen ? Math.round((now - seen) / 1000) : null,
+    waiting: at.length ? Math.round((now - Math.min.apply(null, at)) / 1000) : 0
+  };
 }
 
 function opCreate(q) {
@@ -106,16 +120,22 @@ function cleanIfs(v) {
 // 結算前重送會覆蓋前一次。standing 是每天沿用的固定準則，存在角色上。
 function opSubmit(q) {
   var db = load(), c = player(db, q.code);
-  var a = { id: c.id, day: storyOf(db, c.id).length + 1, sent: Utilities.getUuid(), resolved: false };
+  var a = { id: c.id, day: storyOf(db, c.id).length + 1, sent: Utilities.getUuid(), at: Date.now(), resolved: false };
   FIELDS.forEach(function (f) { a[f] = text(q[f], 1500); });
   a.ifs = cleanIfs(q.ifs);
+  a.extra = {};
+  DAILY_EXTRA.forEach(function (f) { var v = text(q.extra && q.extra[f], 500); if (v) a.extra[f] = v; });
   if (!a.goal && !a.plan) throw new Error('至少寫下想做什麼或打算怎麼做');
   if (q.standing) {
     var s = q.standing, old = c.standing || {}, k = s.combat || old.combat || {};
     c.standing = {
       persona: text(s.persona == null ? old.persona : s.persona, 500), never: text(s.never, 1500), ifs: cleanIfs(s.ifs),
-      combat: { style: text(k.style, 500), ifs: cleanIfs(k.ifs), retreat: text(k.retreat, 500), risk: text(k.risk, 500) }
+      combat: { style: text(k.style, 500), ifs: cleanIfs(k.ifs), retreat: text(k.retreat, 500), risk: text(k.risk, 500) },
+      notes: {},
+      // 玩家平常要顯示哪些欄位
+      fields: Array.isArray(s.fields) ? s.fields.filter(function (f) { return TOGGLES.indexOf(f) >= 0; }) : old.fields
     };
+    KEPT_EXTRA.forEach(function (f) { c.standing.notes[f] = text(s.notes ? s.notes[f] : (old.notes || {})[f], 500); });
     save(db, 'c:' + c.id, c);
   }
   save(db, 'a:' + c.id, a);
@@ -125,6 +145,7 @@ function opSubmit(q) {
 // 取出待結算的行動，附上該角色的資料與過去劇情
 function opPull(q) {
   admin(q);
+  PropertiesService.getScriptProperties().setProperty('GM_SEEN', String(Date.now()));
   var db = load();
   return {
     ok: true,
@@ -159,4 +180,14 @@ function opPublish(q) {
   a.resolved = true;
   save(db, 'a:' + id, a);
   return { ok: true, day: a.day };
+}
+
+// 不等行動就補角色狀態裡的欄位（人物、約定、提醒等）：{ id, patch }
+function opPatch(q) {
+  admin(q);
+  var db = load(), id = text(q.id, 10), c = db['c:' + id];
+  if (!c) throw new Error('沒有這個角色：' + id);
+  Object.keys(q.patch || {}).forEach(function (k) { c.value.state[k] = q.patch[k]; });
+  save(db, 'c:' + id, c.value);
+  return { ok: true };
 }

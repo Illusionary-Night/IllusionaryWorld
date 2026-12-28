@@ -3,6 +3,7 @@
 //   node scripts/game.js wait                等到有人交行動，印出後結束
 //   node scripts/game.js roll [人] [加值]     擲 2d6
 //   node scripts/game.js publish <檔案.json>  發布劇情與角色狀態
+//   node scripts/game.js patch <檔案.json>    不等行動，只補角色狀態的欄位 { id, patch }
 // 加 --local 改連本機試玩伺服器（scripts/game-preview.js）。
 const fs = require('fs'), path = require('path');
 const worldlog = require('./lib/worldlog');
@@ -34,5 +35,8 @@ async function call(body) {
     const res = await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'publish' });
     worldlog.sort();
     console.log(`已發布第 ${res.day} 天`);
-  } else console.log('用法：node scripts/game.js pull|wait|roll|publish（說明見檔案開頭）');
+  } else if (cmd === 'patch' && a) {
+    await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'patch' });
+    console.log('已更新角色狀態');
+  } else console.log('用法：node scripts/game.js pull|wait|roll|publish|patch（說明見檔案開頭）');
 })().catch(e => { console.error(e.message); process.exitCode = 1; });

@@ -16,6 +16,16 @@ const ADV_IDEAS = [
   { label: '做工換物資', goal: '先掙到今天的吃住', plan: '找需要人手的地方，先問清楚做什麼、給什麼', experiment: '', ifs: [{ cond: '活看起來太危險', then: '回絕，另找別的' }] },
   { label: '練習摸索', goal: '看看自己能做到什麼', plan: '找個沒人打擾的地方練一練', experiment: '把會的東西（或手邊的東西）換個用法試試', ifs: [{ cond: '覺得累或不對勁', then: '停下來休息' }] },
 ];
+// 可以自己加開或收起的欄位。daily 只用在當天，kept 每天沿用
+const ADV_EXTRA = [
+  ['thought', 'daily', '內心想法', '例如：有點怕，但不想被看出來'],
+  ['say', 'daily', '想說的話', '例如：「我只看貨，不問來路。」或某件事絕口不提'],
+  ['guess', 'daily', '招式猜想', '例如：這兩招合起來會不會……（不一定當天試）'],
+  ['attitude', 'kept', '對某人的態度', '例如：信得過老嚮導；對頭目留一手'],
+  ['gamble', 'kept', '賭局／交易準則', '例如：先小押看人；本錢剩一半就收手；書不拿來賭'],
+];
+const ADV_TOGGLES = [['experiment', '新用法'], ['ifs', '今天的如果'], ...ADV_EXTRA.map(x => [x[0], x[2]]), ['combat', '戰鬥準則']];
+const ADV_SHOWN = ['experiment', 'ifs', 'combat'];
 const advStore = {
   get: k => { try { return localStorage.getItem('adv:' + k) || ''; } catch { return ''; } },
   set: (k, v) => { try { v ? localStorage.setItem('adv:' + k, v) : localStorage.removeItem('adv:' + k); } catch {} },
@@ -54,7 +64,7 @@ async function advDraw(wrap, notice) {
     return;
   }
   wrap.replaceChildren(...[
-    h('h1', {}, '冒險'),
+    h('div', { class: 'adv-head' }, h('h1', {}, '冒險'), advStatus(s)),
     h('p', { class: 'lead' }, '寫下角色今天想做什麼，結算後看發生了什麼，再決定下一天。'),
     notice || bad ? h('p', { class: 'adv-note' }, notice || bad) : null,
     ...(s.me ? advMine(wrap, s) : advJoin(wrap, s)),
@@ -69,9 +79,39 @@ function advWatch(wrap, s) {
     let now = null;
     try { now = await advApi({ op: 'state', code: advStore.get('code') }); } catch {}
     if (!wrap.isConnected) return;
+    if (now?.gm) wrap.querySelector('.adv-gm')?.replaceWith(advStatus({ ...s, gm: now.gm }));
     if (now?.story && now.story.length > s.story.length) advDraw(wrap, `第 ${s.day} 天的結果出來了。`);
     else advWatch(wrap, s);
   }, 20000);
+}
+
+// 主持人醒著嗎：超過 5 分鐘沒來看，或有行動等超過 10 分鐘，就當作睡著了
+function advStatus(s) {
+  if (!s.gm) return null;
+  const asleep = s.gm.idle == null || s.gm.idle > 300 || s.gm.waiting > 600;
+  if (!asleep) return h('div', { class: 'adv-gm' }, h('span', { class: 'adv-pill' }, '● 主持人醒著'));
+  const t = s.gm.idle, ago = t == null || t <= 300 ? '' : t < 3600 ? `（${Math.round(t / 60)} 分鐘前還在）` : t < 86400 ? `（${Math.round(t / 3600)} 小時前還在）` : `（${Math.round(t / 86400)} 天前還在）`;
+  const kept = s.me?.standing || {}, combat = kept.combat || {};
+  const todo = !s.me ? ['先建立角色，想想他的性格和在意的事'] : [
+    !(combat.style || combat.retreat || combat.ifs?.length) && '補戰鬥準則：打法、什麼時候撤退、能不能冒險（目前是空的）',
+    !kept.never && '寫固定準則：絕對不做的事、平常的習慣（目前是空的）',
+    !kept.persona && '寫角色性格，沒寫到的事會照性格判斷（目前是空的）',
+    '把今天行動的「如果」想周全：最壞會發生什麼、到時怎麼辦',
+    '回頭看劇情和招式，想想哪些能合起來用、哪條線想追下去',
+  ].filter(Boolean);
+  return h('details', { class: 'adv-gm' }, h('summary', { class: 'adv-pill asleep' }, '☾ 主持人睡眠中' + ago),
+    h('div', { class: 'adv-gm-tips' }, h('p', {}, '行動照樣可以送，主持人醒來就結算。這段時間可以：'), h('ul', {}, todo.map(x => h('li', {}, x))),
+      h('p', { class: 'muted' }, '準則要按「送出行動」或「更新行動」才會存起來。')));
+}
+
+// 認識的人和答應過的事，由主持人結算時整理
+function advBonds(st, day) {
+  const people = st.people || [], promises = st.promises || [];
+  if (!people.length && !promises.length) return null;
+  const due = x => !x.due ? '' : x.due >= day ? `（第 ${x.due} 天前，還有 ${x.due - day} 天）` : `（原定第 ${x.due} 天，已過期）`;
+  return h('details', { class: 'adv-bonds' }, h('summary', { class: 'more' }, `▸ 人物與約定（${people.length} 人、${promises.length} 件事）`),
+    promises.length ? [h('h3', {}, '約定與期限'), h('ul', {}, promises.map(x => h('li', {}, x.text, h('span', { class: 'muted' }, due(x)))))] : null,
+    people.length ? [h('h3', {}, '認識的人'), h('ul', {}, people.map(x => h('li', {}, h('b', {}, x.name), '　', x.note)))] : null);
 }
 
 function advForm(button, send) {
@@ -126,13 +166,28 @@ function advMine(wrap, s) {
   } }, '沿用昨天的行動') : null;
 
   const apply = o => {
-    for (const [k, [box, draft]] of Object.entries(inputs)) { box.value = o[k] || ''; advStore.set(draft, box.value); }
-    ifs.fill(o.ifs || []);
+    // 收起來的欄位不帶入，免得送出看不到的內容
+    const skip = k => blocks[k]?.hidden;
+    for (const [k, [box, draft]] of Object.entries(inputs)) if (!skip(k)) { box.value = o[k] || ''; advStore.set(draft, box.value); }
+    if (!skip('ifs')) ifs.fill(o.ifs || []);
   };
   const ideas = h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？整組帶入：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label)));
 
+  // 欄位設定與加開欄位。舊版後端收不下，v 不到 3 就不顯示
+  const custom = s.v >= 3, shownKey = `fields:${me.id}`;
+  let shown;
+  try { shown = JSON.parse(advStore.get(shownKey)); } catch {}
+  shown = new Set(shown || kept.fields || ADV_SHOWN);
+  const extras = !custom ? [] : ADV_EXTRA.map(([k, kind, label, hint]) => {
+    const draft = kind === 'kept' ? `draft:${me.id}:standing:${k}` : `draft:${me.id}:${s.day}:${k}`;
+    const box = h('textarea', { rows: 2, maxlength: 500, placeholder: hint, oninput: e => advStore.set(draft, e.target.value) });
+    box.value = advStore.get(draft) || (kind === 'kept' ? kept.notes?.[k] : s.action?.extra?.[k]) || '';
+    return { k, kind, box, draft, node: advLabel(label + (kind === 'kept' ? '（每天沿用）' : ''), box) };
+  });
+
   // 性格與戰鬥準則。舊版後端會丟掉這些欄位，所以 v 不到 2 就不顯示
   const more = s.v >= 2, combat = kept.combat || {};
+  const blocks = {}; // 可收起的區塊：名稱 → 節點
   const keptBox = (key, saved, label, hint) => {
     const draft = `draft:${me.id}:standing:${key}`;
     const box = h('textarea', { rows: 2, maxlength: 500, placeholder: hint, oninput: e => advStore.set(draft, e.target.value) });
@@ -144,6 +199,21 @@ function advMine(wrap, s) {
   const retreat = keptBox('retreat', combat.retreat, '撤退線', '例如：受傷就退，魔力剩 1 就跑');
   const risk = keptBox('risk', combat.risk, '冒險許可', '例如：實戰中不試新招；瀕死時可以賭一把');
   const orders = advIfs(`draft:${me.id}:standing:combat`, combat.ifs || [], '戰鬥指令（由上往下優先）', { cond: '敵人動作很慢', then: '繞到背後，不從正面打' });
+
+  const combatBox = more ? h('div', {}, h('h2', {}, '戰鬥準則'),
+    h('p', { class: 'muted' }, '全部選填。打起來時角色照這些行動，沒寫到的依性格和經驗判斷。注意：角色可能重傷或死亡，不會暫停確認，請想好什麼時候該退。'),
+    style.node, orders.node, retreat.node, risk.node) : null;
+  blocks.experiment = fields[2];
+  blocks.ifs = h('div', {}, ifs.node, picks('ifs', v => ifs.fill(v)));
+  if (combatBox) blocks.combat = combatBox;
+  for (const x of extras) blocks[x.k] = x.node;
+  // 收起只是藏起來，打過的字和已存的準則都還在
+  const applyShown = () => { for (const [k, node] of Object.entries(blocks)) node.hidden = custom && !shown.has(k); };
+  applyShown();
+  const settings = custom ? h('details', { class: 'adv-settings' }, h('summary', { class: 'more' }, '＋ 加欄位／設定平常顯示哪些'),
+    h('div', { class: 'adv-line' }, ADV_TOGGLES.map(([k, label]) => h('label', { class: 'adv-check' },
+      h('input', { type: 'checkbox', checked: shown.has(k), onchange: e => { e.target.checked ? shown.add(k) : shown.delete(k); advStore.set(shownKey, JSON.stringify([...shown])); applyShown(); } }), label))),
+    h('p', { class: 'muted' }, '收起的欄位內容不會刪掉。設定跟下一次送出的行動一起存起來。')) : null;
 
   if (st.health === '死亡') return [
     ...advStory(s),
@@ -167,28 +237,36 @@ function advMine(wrap, s) {
     line('感悟', tags(st.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`))),
     st.observe.length ? line('觀察中', tags(st.observe.map(x => `${x.concept} ${x.count}/3`))) : null,
     st.note ? line('備註', st.note) : null,
+    advBonds(st, s.day),
     st.ask?.length ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.map(x => h('li', {}, x)))) : null,
     h('h2', {}, `第 ${s.day} 天的行動` + (s.action ? '（已送出，等主持人結算）' : '')),
     h('p', { class: 'muted' }, '寫大意就好，劇情會依你的意圖發展，不一定照字面。吃飯、過夜、包紮這類常識角色會自己處理，不用寫。'),
     h('p', { class: 'muted' }, '一天三個時段（白天兩個、晚上一個），練功、探索、打聽、做工、趕路各佔一個。魔法和武藝都能練。寫超過就照順序做。'),
     ideas,
+    hints.some(o => o.risk) ? h('ul', { class: 'adv-risk' }, hints.filter(o => o.risk).map(o => h('li', {}, h('b', {}, o.label), '：' + o.risk))) : null,
     copyLast,
+    settings,
     ...fields,
-    ifs.node,
-    picks('ifs', v => ifs.fill(v)),
+    ...extras.filter(x => x.kind === 'daily').map(x => x.node),
+    blocks.ifs,
     h('h2', {}, '固定準則'),
     h('p', { class: 'muted' }, '寫一次，每天都生效。要改的話改完跟行動一起送出。'),
     advLabel('行動準則與絕對不做的事（GM 一定遵守）', never),
     always.node,
-    ...(more ? [persona.node,
-      h('h2', {}, '戰鬥準則'),
-      h('p', { class: 'muted' }, '全部選填。打起來時角色照這些行動，沒寫到的依性格和經驗判斷。注意：角色可能重傷或死亡，不會暫停確認，請想好什麼時候該退。'),
-      style.node, orders.node, retreat.node, risk.node] : []),
+    ...extras.filter(x => x.kind === 'kept').map(x => x.node),
+    more ? persona.node : null,
+    combatBox,
     advForm(s.action ? '更新行動' : '送出行動', async () => {
       const body = { op: 'submit', code: advStore.get('code') };
       for (const [k, [box]] of Object.entries(inputs)) body[k] = box.value;
       body.ifs = ifs.value();
       body.standing = { never: never.value, ifs: always.value() };
+      if (custom) {
+        body.extra = {};
+        body.standing.notes = {};
+        for (const x of extras) (x.kind === 'kept' ? body.standing.notes : body.extra)[x.k] = x.box.value;
+        body.standing.fields = [...shown];
+      }
       if (more) Object.assign(body.standing, { persona: persona.box.value, combat: { style: style.box.value, ifs: orders.value(), retreat: retreat.box.value, risk: risk.box.value } });
       await advApi(body);
       for (const [, draft] of Object.values(inputs)) advStore.set(draft, '');
@@ -197,6 +275,7 @@ function advMine(wrap, s) {
       advStore.set(neverDraft, '');
       for (const f of [persona, style, retreat, risk]) advStore.set(f.draft, '');
       orders.clearDraft();
+      for (const x of extras) advStore.set(x.draft, '');
       await advDraw(wrap, `✓ 已收到第 ${s.day} 天的行動。結算前都可以再改，結果出來這頁會自己更新。`);
     }),
     h('p', { class: 'foot-note' }, `角色代碼 ${advStore.get('code')}（換裝置要用，請抄下來）　`,
