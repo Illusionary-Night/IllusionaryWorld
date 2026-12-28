@@ -10,6 +10,12 @@ const ADV_DEFAULT = {
   goal: '先弄清楚這附近有什麼能做的事', plan: '找人聊聊，順手幫點忙換消息。寫大意就好',
   experiment: '把會的東西換個對象試試看', ifs: [{ cond: '遇到陌生人搭話', then: '先聽對方說完，不急著答應' }],
 };
+// 還沒有專屬建議時（新角色第 1 天、舊角色）可帶入的通用建議
+const ADV_IDEAS = [
+  { label: '打聽消息', goal: '弄清楚這是什麼地方、有什麼能做的事', plan: '找人聊聊，順手幫點忙換消息', experiment: '', ifs: [{ cond: '對方打聽我的來歷', then: '簡短帶過' }] },
+  { label: '做工換物資', goal: '先掙到今天的吃住', plan: '找需要人手的地方，先問清楚做什麼、給什麼', experiment: '', ifs: [{ cond: '活看起來太危險', then: '回絕，另找別的' }] },
+  { label: '練習摸索', goal: '看看自己能做到什麼', plan: '找個沒人打擾的地方練一練', experiment: '把會的東西（或手邊的東西）換個用法試試', ifs: [{ cond: '覺得累或不對勁', then: '停下來休息' }] },
+];
 const advStore = {
   get: k => { try { return localStorage.getItem('adv:' + k) || ''; } catch { return ''; } },
   set: (k, v) => { try { v ? localStorage.setItem('adv:' + k, v) : localStorage.removeItem('adv:' + k); } catch {} },
@@ -96,7 +102,7 @@ function advMine(wrap, s) {
   const tags = list => list.length ? list.map(x => h('span', { class: 'chip' }, x)) : h('span', { class: 'muted' }, '還沒有');
   const line = (name, ...kids) => h('div', { class: 'adv-line' }, h('span', { class: 'muted' }, name), ...kids.flat());
 
-  const inputs = {}, hints = st.hints || [], sample = hints[0] || ADV_DEFAULT;
+  const inputs = {}, hints = st.hints?.length ? st.hints : ADV_IDEAS, sample = st.hints?.[0] || ADV_DEFAULT;
   const fields = ADV_FIELDS.map(([k, label]) => {
     const draft = `draft:${me.id}:${s.day}:${k}`;
     const box = h('textarea', { rows: k === 'plan' ? 4 : 2, placeholder: sample[k] ? '例如：' + sample[k] : '', maxlength: 1500, oninput: e => advStore.set(draft, e.target.value) });
@@ -122,7 +128,7 @@ function advMine(wrap, s) {
     for (const [k, [box, draft]] of Object.entries(inputs)) { box.value = o[k] || ''; advStore.set(draft, box.value); }
     ifs.fill(o.ifs || []);
   };
-  const ideas = hints.length ? h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？帶入建議：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label))) : null;
+  const ideas = h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？帶入建議：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label)));
 
   // 性格與戰鬥準則。舊版後端會丟掉這些欄位，所以 v 不到 2 就不顯示
   const more = s.v >= 2, combat = kept.combat || {};
