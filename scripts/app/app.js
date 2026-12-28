@@ -601,7 +601,8 @@ function viewPlay(main) {
         h('span', { class: 'adv-skill', tabindex: '0' }, x.name, x.plus || x.minus ? '＊' : null, x.desc ? h('span', { class: 'adv-pop' }, x.desc,
           x.plus ? h('span', { class: 'adv-trait' }, '個人優點：' + x.plus) : null,
           x.minus ? h('span', { class: 'adv-trait' }, '個人缺點：' + x.minus) : null) : null))) : field('招式', '還沒有'),
-      field('感悟', s.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`).join('、')),
+      s.insight.length ? h('div', { class: 'row adv-skills', style: 'flex-wrap:wrap; margin:1em 0' }, h('span', { class: 'muted' }, '感悟：'), ...s.insight.map(x =>
+        h('span', { class: 'adv-skill', tabindex: '0' }, `${x.name} ${x.points}/${x.need ?? 3}`, x.desc ? h('span', { class: 'adv-pop' }, x.desc) : null))) : field('感悟', ''),
       field('筆記', s.note && h('div', { style: 'white-space:pre-line' }, s.note.replace(/｜/g, '：'))),
       h('h3', {}, '走向'),
       story.length ? h('ol', {}, story.map(x => h('li', {}, fold(`第 ${x.day} 天・${x.title}`, ...paras(x.text), h('div', { class: 'muted' }, ...paras(x.report)))))) : h('p', { class: 'muted' }, '還沒開始。'),

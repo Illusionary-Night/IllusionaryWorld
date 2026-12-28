@@ -120,3 +120,7 @@
 
 一行一則，格式「類別｜內容」，用換行分隔。類別用：路線、線索、小心、身上。
 只寫別處沒有的：認識的人寫 `people`、約定和期限寫 `promises`、要玩家回答的寫 `ask`，不重複。每類最多 3 則，過時的刪掉。
+
+## 感悟與觀察的說明
+
+`state.insight`、`state.observe` 每一項都寫 `desc`（一句話：在摸索什麼、成了大概能做什麼，只寫角色知道的）。新概念要在 `scripts/site/adventure.js` 的 `ADV_CONCEPTS` 補說明，或放進 `state.conceptInfo`。

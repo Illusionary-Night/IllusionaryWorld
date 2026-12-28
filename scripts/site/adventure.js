@@ -55,6 +55,17 @@ const ADV_STANDING = {
   risk: ['實戰中不試新招', '走投無路時可以賭一把', '為了救人可以冒受傷的險', '瀕死時什麼都試'],
 };
 
+// 概念的說明（照 game/新概念與法術.md；新增概念時一起補，GM 也可用 state.conceptInfo 蓋過）
+const ADV_CONCEPTS = {
+  堅固: '讓結構不易被破壞。', 穩定: '讓一小範圍的東西較難「發作」。',
+  偏斜: '讓正在發生的小事往一邊歪一點。不能憑空造事，也改不了大事。',
+  誘引: '分辨念頭有沒有被推；在對方本來就想要的方向上輕推一下。用得越多，自己越容易被推。',
+  蓄留: '讓一件東西把周圍的熱、聲、法術慢慢收住，之後放出。收太久會爆放。',
+};
+
+// 名字加彈出說明：滑鼠移上去或點一下
+const advTip = (label, ...text) => h('span', { class: 'adv-skill', tabindex: '0' }, label, h('span', { class: 'adv-pop' }, text));
+
 const advStore = {
   get: k => { try { return localStorage.getItem('adv:' + k) || ''; } catch { return ''; } },
   set: (k, v) => { try { v ? localStorage.setItem('adv:' + k, v) : localStorage.removeItem('adv:' + k); } catch {} },
@@ -300,14 +311,20 @@ function advMine(wrap, s) {
     line('狀態', h('b', {}, st.health)),
     line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 5 - st.mana)))),
     line('體力', h('b', {}, '●'.repeat(Math.max(0, st.stamina ?? 5)) + '○'.repeat(Math.max(0, 5 - (st.stamina ?? 5))))),
-    line('概念', tags(st.concepts)),
+    h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '概念'), st.concepts.length
+      ? st.concepts.map(x => advTip(x, st.conceptInfo?.[x] || ADV_CONCEPTS[x] || '這個概念還沒寫說明。'))
+      : h('span', { class: 'muted' }, '還沒有')),
     st.skills.length ? h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '招式'), ...st.skills.map(x =>
       // 滑鼠移上去或點一下顯示效果；手機靠 tabindex 取得焦點
       h('span', { class: 'adv-skill', tabindex: '0' }, x.name, x.plus || x.minus ? '＊' : null, x.desc ? h('span', { class: 'adv-pop' }, x.desc,
         x.plus ? h('span', { class: 'adv-trait' }, '你的優點：' + x.plus) : null,
         x.minus ? h('span', { class: 'adv-trait' }, '你的缺點：' + x.minus) : null) : null))) : line('招式', tags([])),
-    line('感悟', tags(st.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`))),
-    st.observe.length ? line('觀察中', tags(st.observe.map(x => `${x.concept} ${x.count}/3`))) : null,
+    h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '感悟'), st.insight.length
+      ? st.insight.map(x => advTip(`${x.name} ${x.points}/${x.need ?? 3}`, x.desc || '正在摸索的新用法。',
+        h('span', { class: 'adv-trait' }, x.points >= (x.need ?? 3) ? '已經滿了，下次成功就頓悟。' : `還差 ${(x.need ?? 3) - x.points} 點。`)))
+      : h('span', { class: 'muted' }, '還沒有')),
+    st.observe.length ? h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '觀察中'), st.observe.map(x =>
+      advTip(`${x.concept} ${x.count}/3`, x.desc || '反覆觀察同一種現象。', h('span', { class: 'adv-trait' }, `再觀察 ${3 - x.count} 次可以得到這個概念。`)))) : null,
     advNotes(st.note),
     advBonds(st, s.day),
     st.ask?.length ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.map(x => h('li', {}, x)))) : null,
