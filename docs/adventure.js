@@ -138,6 +138,13 @@ function advMine(wrap, s) {
   const risk = keptBox('risk', combat.risk, '冒險許可', '例如：實戰中不試新招；瀕死時可以賭一把');
   const orders = advIfs(`draft:${me.id}:standing:combat`, combat.ifs || [], '戰鬥指令（由上往下優先）', { cond: '敵人動作很慢', then: '繞到背後，不從正面打' });
 
+  if (st.health === '死亡') return [
+    ...advStory(s),
+    h('h2', {}, me.name),
+    h('p', {}, '這個角色的故事到這裡結束了。'),
+    h('button', { onclick: () => { advStore.set('code', ''); advDraw(wrap); } }, '建立新角色'),
+  ].filter(Boolean);
+
   return [
     ...advStory(s),
     h('h2', {}, me.name),
@@ -162,7 +169,7 @@ function advMine(wrap, s) {
     always.node,
     ...(more ? [persona.node,
       h('h2', {}, '戰鬥準則'),
-      h('p', { class: 'muted' }, '全部選填。打起來時角色照這些行動，沒寫到的依性格和經驗判斷。遇到可能致命或改變劇情走向的大戰，GM 會先停下來讓你調整。'),
+      h('p', { class: 'muted' }, '全部選填。打起來時角色照這些行動，沒寫到的依性格和經驗判斷。注意：角色可能重傷或死亡，不會暫停確認，請想好什麼時候該退。'),
       style.node, orders.node, retreat.node, risk.node] : []),
     advForm(s.action ? '更新行動' : '送出行動', async () => {
       const body = { op: 'submit', code: advStore.get('code') };
