@@ -161,3 +161,15 @@ th { color:var(--muted); font-weight:400; }
 .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; }
 .cards .node { margin:0; }
 .wrap { max-width:1000px; }
+
+/* 冒險 */
+.adv-field { display:flex; flex-direction:column; gap:3px; margin:10px 0; }
+.adv-field textarea, .adv-field input, .adv-field select { width:100%; box-sizing:border-box; font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+.adv-field textarea { resize:vertical; }
+.adv-line { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+.adv-line > .muted:first-child { width:64px; flex:none; }
+.adv-turn { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:6px 18px; margin:12px 0; }
+.adv-note { color:var(--mint); }
+.adv-if { border-left:3px solid var(--line); padding:2px 0 8px 12px; margin:10px 0; }
+.adv-if .adv-field { margin:4px 0; }
+.adv-report { border-top:1px solid var(--line); margin-top:8px; padding-top:6px; font-size:14px; color:var(--muted); }

@@ -49,9 +49,10 @@ const data = { entries, nodes, links, rel, updates, intro, start, built: new Dat
 
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify(data));
-for (const f of ['index.html', 'site.js']) fs.copyFileSync(path.join(__dirname, 'site', f), path.join(out, f));
+for (const f of ['index.html', 'site.js', 'adventure.js']) fs.copyFileSync(path.join(__dirname, 'site', f), path.join(out, f));
 fs.writeFileSync(path.join(out, 'site.css'), fs.readFileSync(path.join(__dirname, 'app', 'app.css'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'site', 'site.css'), 'utf8'));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
+fs.writeFileSync(path.join(out, 'game-config.json'), rd('game/config.json') || '{ "endpoint": "" }\n');
 
 console.log(`已輸出 docs/：${entries.length} 個條目（隱藏 ${W.entries.length - kept.length}），${links.length} 條關聯，${updates.length} 則更新`);
 if (missing.length) console.log('更新紀錄裡找不到的條目名：' + missing.join('、'));

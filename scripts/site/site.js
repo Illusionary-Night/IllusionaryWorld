@@ -12,7 +12,7 @@ const KIND = {
   species: ['物種', '#6cc2a8'], region: ['地區', '#6aa7e8'], term: ['百科名詞', '#cfc9bd'], rule: ['法則問答', '#b79df0'],
   spell: ['法術', '#f0a35e'], canon: ['補充設定', '#f5e08a'],
 };
-const VIEWS = [['home', '首頁'], ['updates', '最近更新'], ['codex', '圖鑑'], ['sky', '關係圖']];
+const VIEWS = [['home', '首頁'], ['updates', '最近更新'], ['codex', '圖鑑'], ['sky', '關係圖'], ['play', '冒險']];
 let W = null, byName = new Map(), backlinks = new Map(), current = '';
 
 function indexWorld() {
@@ -33,7 +33,7 @@ function route() {
   stopSky();
   const main = $('#main');
   main.replaceChildren();
-  ({ home: viewHome, updates: viewUpdates, codex: viewCodex, sky: viewSky })[current](main, arg);
+  ({ home: viewHome, updates: viewUpdates, codex: viewCodex, sky: viewSky, play: viewAdventure })[current](main, arg);
   renderNav();
 }
 window.addEventListener('hashchange', route);

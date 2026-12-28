@@ -1,0 +1,198 @@
+'use strict';
+// 冒險分頁。資料全部在 Google 試算表，網頁只負責顯示和送出（後端見 game/Code.gs）。
+const ADV_FIELDS = [
+  ['goal', '今天想達成什麼', '例如：弄清楚白毛症是怎麼傳的'],
+  ['plan', '打算怎麼做', '寫大意就好，不用很精確'],
+  ['experiment', '想嘗試的新用法（選填）', '例如：把錨點掛在箭上，射中後把自己拉過去'],
+];
+const advStore = {
+  get: k => { try { return localStorage.getItem('adv:' + k) || ''; } catch { return ''; } },
+  set: (k, v) => { try { v ? localStorage.setItem('adv:' + k, v) : localStorage.removeItem('adv:' + k); } catch {} },
+};
+let advUrl = null;
+
+async function advApi(body) {
+  if (advUrl === null) advUrl = (await fetch('game-config.json', { cache: 'no-store' }).then(r => r.json())).endpoint || '';
+  if (!advUrl) throw new Error('冒險還沒開放。');
+  // 不指定 Content-Type，瀏覽器就不會先送預檢請求，Apps Script 才收得到
+  const res = await fetch(advUrl, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+  if (!res.ok) throw new Error(res.error);
+  return res;
+}
+
+function viewAdventure(main) {
+  const wrap = h('div', { class: 'wrap home adv' });
+  main.append(h('div', { class: 'page' }, wrap));
+  advDraw(wrap);
+}
+
+async function advDraw(wrap, notice) {
+  wrap.replaceChildren(h('h1', {}, '冒險'), h('p', { class: 'muted' }, '讀取中…'));
+  const code = advStore.get('code');
+  let s, bad = '';
+  try {
+    try { s = await advApi({ op: 'state', code }); }
+    catch (e) {
+      if (!code || !/代碼/.test(e.message)) throw e;
+      advStore.set('code', ''); bad = e.message;
+      s = await advApi({ op: 'state' });
+    }
+  } catch (e) {
+    wrap.replaceChildren(h('h1', {}, '冒險'), h('p', { class: 'muted' }, e.message),
+      h('button', { onclick: () => advDraw(wrap) }, '重新讀取'));
+    return;
+  }
+  wrap.replaceChildren(...[
+    h('h1', {}, '冒險'),
+    h('p', { class: 'lead' }, '寫下角色今天想做什麼，結算後看發生了什麼，再決定下一天。'),
+    notice || bad ? h('p', { class: 'adv-note' }, notice || bad) : null,
+    ...(s.me ? advMine(wrap, s) : advJoin(wrap, s)),
+  ].filter(Boolean));
+  if (s.me && s.action) advWatch(wrap, s);
+}
+
+// 等結算時每 20 秒看一次，劇情出來才重畫，不打斷正在打的字
+function advWatch(wrap, s) {
+  setTimeout(async () => {
+    if (!wrap.isConnected) return;
+    let now = null;
+    try { now = await advApi({ op: 'state', code: advStore.get('code') }); } catch {}
+    if (!wrap.isConnected) return;
+    if (now?.story && now.story.length > s.story.length) advDraw(wrap, `第 ${s.day} 天的結果出來了。`);
+    else advWatch(wrap, s);
+  }, 20000);
+}
+
+function advForm(button, send) {
+  const msg = h('span', { class: 'adv-note' });
+  const btn = h('button', { onclick: async () => {
+    btn.disabled = true; msg.textContent = '送出中…';
+    try { const done = await send(); if (done) { msg.textContent = done; btn.disabled = false; } } catch (e) { msg.textContent = e.message; btn.disabled = false; }
+  } }, button);
+  return h('div', { class: 'row' }, btn, msg);
+}
+const advLabel = (text, control) => h('label', { class: 'adv-field' }, h('span', {}, text), control);
+
+function advStory(s) {
+  const paras = t => (t || '').split('\n').filter(x => x.trim()).map(x => h('p', {}, x));
+  const entry = x => h('div', { class: 'adv-turn' }, h('h3', {}, `第 ${x.day} 天・${x.title}`), paras(x.text),
+    x.report ? h('div', { class: 'adv-report' }, h('b', {}, '結算'), paras(x.report)) : null);
+  const story = [...s.story].reverse();
+  return [
+    h('h2', {}, '目前劇情'),
+    story.length ? entry(story[0]) : h('p', { class: 'muted' }, '你在荒漠邊緣的商隊營地：幾頂帳篷、一口深井，再過去就是半沙半土的地面。故事從你的第一個行動開始。'),
+    story.length > 1 ? h('details', {}, h('summary', {}, `之前的劇情（${story.length - 1}）`), story.slice(1).map(entry)) : null,
+  ];
+}
+
+function advMine(wrap, s) {
+  const me = s.me, st = me.state;
+  const tags = list => list.length ? list.map(x => h('span', { class: 'chip' }, x)) : h('span', { class: 'muted' }, '還沒有');
+  const line = (name, ...kids) => h('div', { class: 'adv-line' }, h('span', { class: 'muted' }, name), ...kids.flat());
+
+  const inputs = {};
+  const fields = ADV_FIELDS.map(([k, label, hint]) => {
+    const draft = `draft:${me.id}:${s.day}:${k}`;
+    const box = h('textarea', { rows: k === 'plan' ? 4 : 2, placeholder: hint, maxlength: 1500, oninput: e => advStore.set(draft, e.target.value) });
+    box.value = advStore.get(draft) || s.action?.[k] || '';
+    inputs[k] = [box, draft];
+    return advLabel(label, box);
+  });
+  const ifs = advIfs(`draft:${me.id}:${s.day}:ifs`, s.action?.ifs || [], '今天的「如果」（選填，沒發生就略過）');
+
+  const kept = me.standing || {}, neverDraft = `draft:${me.id}:standing:never`;
+  const never = h('textarea', { rows: 3, maxlength: 1500, placeholder: '例如：不主動招惹怪物；幫人之前先分析', oninput: e => advStore.set(neverDraft, e.target.value) });
+  never.value = advStore.get(neverDraft) || kept.never || '';
+  const always = advIfs(`draft:${me.id}:standing:ifs`, kept.ifs || [], '長期的「如果」（選填）');
+
+  const copyLast = s.last && !s.action ? h('button', { class: 'ghost', onclick: () => {
+    for (const [k, [box, draft]] of Object.entries(inputs)) { box.value = s.last[k] || ''; advStore.set(draft, box.value); }
+    ifs.fill(s.last.ifs || []);
+  } }, '沿用昨天的行動') : null;
+
+  return [
+    ...advStory(s),
+    h('h2', {}, me.name),
+    line('狀態', h('b', {}, st.health)),
+    line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 5 - st.mana)))),
+    line('概念', tags(st.concepts)),
+    line('招式', tags(st.skills.map(x => x.desc ? `${x.name}：${x.desc}` : x.name))),
+    line('感悟', tags(st.insight.map(x => `${x.name} ${x.points}/${s.day <= 4 && !st.skills.length ? 2 : 3}`))),
+    st.observe.length ? line('觀察中', tags(st.observe.map(x => `${x.concept} ${x.count}/3`))) : null,
+    st.note ? line('備註', st.note) : null,
+    h('h2', {}, `第 ${s.day} 天的行動` + (s.action ? '（已送出，等主持人結算）' : '')),
+    h('p', { class: 'muted' }, '寫大意就好，劇情會依你的意圖發展，不一定照字面。吃飯、過夜、包紮這類常識角色會自己處理，不用寫。'),
+    copyLast,
+    ...fields,
+    ifs.node,
+    h('h2', {}, '固定準則'),
+    h('p', { class: 'muted' }, '寫一次，每天都生效。要改的話改完跟行動一起送出。'),
+    advLabel('行動準則與絕對不做的事（GM 一定遵守）', never),
+    always.node,
+    advForm(s.action ? '更新行動' : '送出行動', async () => {
+      const body = { op: 'submit', code: advStore.get('code') };
+      for (const [k, [box]] of Object.entries(inputs)) body[k] = box.value;
+      body.ifs = ifs.value();
+      body.standing = { never: never.value, ifs: always.value() };
+      await advApi(body);
+      for (const [, draft] of Object.values(inputs)) advStore.set(draft, '');
+      ifs.clearDraft();
+      always.clearDraft();
+      advStore.set(neverDraft, '');
+      await advDraw(wrap, `✓ 已收到第 ${s.day} 天的行動。結算前都可以再改，結果出來這頁會自己更新。`);
+    }),
+    h('p', { class: 'foot-note' }, `角色代碼 ${advStore.get('code')}（換裝置要用，請抄下來）　`,
+      h('a', { class: 'more', onclick: () => { advStore.set('code', ''); advDraw(wrap); } }, '換角色')),
+  ].filter(Boolean);
+}
+
+// 「如果⋯⋯就⋯⋯」區塊：可自由增減，沒遇到就不會用上
+function advIfs(draft, saved, title) {
+  let start = saved;
+  try { start = JSON.parse(advStore.get(draft)) || saved; } catch {}
+  const list = h('div', {}), blocks = () => [...list.children];
+  const value = () => blocks().map(b => { const [c, t] = b.querySelectorAll('textarea'); return { cond: c.value, then: t.value }; }).filter(x => x.cond.trim() || x.then.trim());
+  const keep = () => advStore.set(draft, JSON.stringify(value()));
+  const area = (text, hint, max) => { const a = h('textarea', { rows: 2, placeholder: hint, maxlength: max, oninput: keep }); a.value = text || ''; return a; };
+  const add = x => {
+    const block = h('div', { class: 'adv-if' },
+      advLabel('如果', area(x?.cond, '例如：遇到商隊', 300)),
+      advLabel('就', area(x?.then, '例如：先觀察，看起來沒問題再去問價錢', 500)),
+      h('button', { class: 'ghost', onclick: () => { block.remove(); keep(); } }, '移除'));
+    list.append(block);
+  };
+  const show = items => { list.replaceChildren(); (items.length ? items : [null]).forEach(add); };
+  show(start);
+  const node = h('div', { class: 'adv-ifs' }, h('p', {}, title), list,
+    h('button', { class: 'ghost', onclick: () => { if (blocks().length < 8) add(); } }, '＋ 再加一個如果'));
+  return { node, value, fill: items => { show(items); keep(); }, clearDraft: () => advStore.set(draft, '') };
+}
+
+function advJoin(wrap, s) {
+  const input = (attrs) => h('input', { type: 'text', ...attrs });
+  const code = input({ placeholder: 'C-XXXXXXXX' });
+  const join = input({}), name = input({ maxlength: 20 }), look = input({ maxlength: 300 }), motive = input({ maxlength: 300 });
+  const concept = h('select', {}, s.concepts.map(c => h('option', { value: c }, c)));
+  return [
+    h('h2', {}, '我已經有角色'),
+    advLabel('角色代碼', code),
+    advForm('進入', async () => {
+      const value = code.value.trim().toUpperCase();
+      await advApi({ op: 'state', code: value });
+      advStore.set('code', value);
+      await advDraw(wrap);
+    }),
+    h('h2', {}, '建立新角色'),
+    advLabel('加入通關語（問主持人）', join),
+    advLabel('名字', name),
+    advLabel('外貌（選填）', look),
+    advLabel('為什麼上路（選填）', motive),
+    advLabel('起始概念', concept),
+    h('p', { class: 'muted' }, '錨定：固定兩點間的距離，拘束、擺盪、位移。炎熱：提高溫度，灼燒。堅固：讓結構不易被破壞，防禦、近戰。'),
+    advForm('建立角色', async () => {
+      const res = await advApi({ op: 'create', join: join.value, name: name.value, look: look.value, motive: motive.value, concept: concept.value });
+      advStore.set('code', res.code);
+      await advDraw(wrap, `角色建好了。你的代碼是 ${res.code}，請抄下來。`);
+    }),
+  ].filter(Boolean);
+}

@@ -1,0 +1,36 @@
+// 冒險結算工具。
+//   node scripts/game.js pull                取出待結算的行動
+//   node scripts/game.js wait                等到有人交行動，印出後結束
+//   node scripts/game.js roll [人] [加值]     擲 2d6
+//   node scripts/game.js publish <檔案.json>  發布劇情與角色狀態
+// 加 --local 改連本機試玩伺服器（scripts/game-preview.js）。
+const fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..');
+const args = process.argv.slice(2), local = args.includes('--local');
+const [cmd, a, b] = args.filter(x => !x.startsWith('--'));
+const read = p => { try { return fs.readFileSync(path.join(root, p), 'utf8').trim(); } catch { return ''; } };
+
+async function call(body) {
+  const url = local ? 'http://127.0.0.1:4750/api' : JSON.parse(read('game/config.json') || '{}').endpoint;
+  const key = local ? 'local-key' : read('game/admin.key');
+  if (!url || !key) throw new Error('缺 game/config.json 的 endpoint 或 game/admin.key，見 game/設定步驟.md');
+  const res = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, key }) }).then(r => r.json());
+  if (!res.ok) throw new Error(res.error);
+  return res;
+}
+
+(async () => {
+  if (cmd === 'roll') {
+    const d = [1, 2].map(() => require('crypto').randomInt(1, 7)), bonus = Number(b) || 0, total = d[0] + d[1] + bonus;
+    console.log(`${a || ''} ${d[0]}+${d[1]}${bonus ? (bonus > 0 ? '+' : '') + bonus : ''} = ${total} ${total >= 10 ? '成功' : total >= 7 ? '成功，有代價' : '沒成'}`.trim());
+  } else if (cmd === 'pull') {
+    console.log(JSON.stringify(await call({ op: 'pull' }), null, 2));
+  } else if (cmd === 'wait') {
+    let res;
+    while (!(res = await call({ op: 'pull' }).catch(e => { console.error(e.message); return null; }))?.waiting.length) await new Promise(r => setTimeout(r, 15000));
+    console.log(JSON.stringify(res, null, 2));
+  } else if (cmd === 'publish' && a) {
+    const res = await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'publish' });
+    console.log(`已發布第 ${res.day} 天`);
+  } else console.log('用法：node scripts/game.js pull|wait|roll|publish（說明見檔案開頭）');
+})().catch(e => { console.error(e.message); process.exitCode = 1; });
