@@ -249,3 +249,15 @@ function viewSky(main, arg) {
 }
 
 fetch('data.json').then(r => r.json()).then(d => { W = d; indexWorld(); route(); });
+
+// 網頁改版時在最上面提示重新整理（打到一半的行動有存在瀏覽器，重整不會不見）
+async function checkVersion() {
+  const mine = $('meta[name=ver]')?.content;
+  if (!mine || $('#newver')) return;
+  try {
+    const { v } = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (v !== mine && !$('#newver')) document.body.append(h('button', { id: 'newver', onclick: () => location.reload() }, '網頁有新版，按這裡重新整理'));
+  } catch {}
+}
+setInterval(checkVersion, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });

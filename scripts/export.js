@@ -54,7 +54,10 @@ fs.writeFileSync(path.join(out, 'site.css'), fs.readFileSync(path.join(__dirname
 // 檔名後面加內容雜湊，改版後瀏覽器不會繼續用暫存的舊檔
 const stamp = f => f + '?v=' + require('crypto').createHash('sha1').update(fs.readFileSync(path.join(out, f))).digest('hex').slice(0, 8);
 const page = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace(/(href|src)="(site\.css|site\.js|adventure\.js)"/g, (m, k, f) => `${k}="${stamp(f)}"`);
-fs.writeFileSync(path.join(out, 'index.html'), page);
+// 開著的分頁靠版本號發現網頁更新了
+const ver = require('crypto').createHash('sha1').update(page).digest('hex').slice(0, 8);
+fs.writeFileSync(path.join(out, 'index.html'), page.replace('<title>', `<meta name="ver" content="${ver}">\n<title>`));
+fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({ v: ver }));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 fs.writeFileSync(path.join(out, 'game-config.json'), rd('game/config.json') || '{ "endpoint": "" }\n');
 
