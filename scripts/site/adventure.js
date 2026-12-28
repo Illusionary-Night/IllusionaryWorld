@@ -81,7 +81,8 @@ function advStory(s) {
   return [
     h('h2', {}, '目前劇情'),
     story.length ? entry(story[0]) : h('p', { class: 'muted' }, '你在荒漠邊緣的商隊營地：幾頂帳篷、一口深井，再過去就是半沙半土的地面。故事從你的第一個行動開始。'),
-    story.length > 1 ? h('details', {}, h('summary', {}, `之前的劇情（${story.length - 1}）`), story.slice(1).map(entry)) : null,
+    story.length > 1 ? entry(story[1]) : null,
+    story.length > 2 ? h('details', {}, h('summary', { class: 'more' }, `▸ 更早的劇情（${story.length - 2} 天）`), story.slice(2).map(entry)) : null,
   ];
 }
 
