@@ -1,6 +1,5 @@
 // 冒險分頁的後端。整份貼到 Google 試算表的 Apps Script，步驟見 game/設定步驟.md。
 // 所有資料放在「data」工作表，一列一筆：A 欄是鍵，B 欄是 JSON。
-var CONCEPTS = ['錨定', '炎熱', '堅固'];
 var FIELDS = ['goal', 'plan', 'experiment'];
 var MAX_IFS = 8;
 var MAX_PLAYERS = 8;
@@ -68,7 +67,7 @@ function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true, concepts: CONCEPTS };
+  var db = load(), out = { ok: true };
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
@@ -84,16 +83,15 @@ function opState(q) {
 function opCreate(q) {
   var db = load();
   if (text(q.join, 40) !== PropertiesService.getScriptProperties().getProperty('JOIN_WORD')) throw new Error('加入通關語不對');
-  var name = text(q.name, 20), concept = text(q.concept, 10), all = list(db, 'c:');
+  var name = text(q.name, 20), all = list(db, 'c:');
   if (!name) throw new Error('角色要有名字');
-  if (CONCEPTS.indexOf(concept) < 0) throw new Error('起始概念要從清單挑');
   if (all.length >= MAX_PLAYERS) throw new Error('人數已滿');
   if (all.some(function (c) { return c.name === name; })) throw new Error('這個名字有人用了');
   var id = 'p' + ('0' + (all.length + 1)).slice(-2);
   var code = 'C-' + Utilities.getUuid().slice(0, 8).toUpperCase();
   save(db, 'c:' + id, {
-    id: id, code: code, name: name, look: text(q.look, 300), motive: text(q.motive, 300),
-    state: { health: '完好', mana: 5, concepts: [concept], skills: [], insight: [], observe: [], note: '' }
+    id: id, code: code, name: name, look: text(q.look, 300), motive: text(q.motive, 300), focus: text(q.focus, 300),
+    state: { health: '完好', mana: 5, concepts: [], skills: [], insight: [], observe: [], note: '' }
   });
   return { ok: true, code: code };
 }

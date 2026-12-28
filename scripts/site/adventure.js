@@ -172,7 +172,7 @@ function advJoin(wrap, s) {
   const input = (attrs) => h('input', { type: 'text', ...attrs });
   const code = input({ placeholder: 'C-XXXXXXXX' });
   const join = input({}), name = input({ maxlength: 20 }), look = input({ maxlength: 300 }), motive = input({ maxlength: 300 });
-  const concept = h('select', {}, s.concepts.map(c => h('option', { value: c }, c)));
+  const focus = input({ maxlength: 300, placeholder: '例如：東西是怎麼固定住的、火、怎麼保護自己' });
   return [
     h('h2', {}, '我已經有角色'),
     advLabel('角色代碼', code),
@@ -187,10 +187,10 @@ function advJoin(wrap, s) {
     advLabel('名字', name),
     advLabel('外貌（選填）', look),
     advLabel('為什麼上路（選填）', motive),
-    advLabel('起始概念', concept),
-    h('p', { class: 'muted' }, '錨定：固定兩點間的距離，拘束、擺盪、位移。炎熱：提高溫度，灼燒。堅固：讓結構不易被破壞，防禦、近戰。'),
+    advLabel('對什麼特別在意（選填）', focus),
+    h('p', { class: 'muted' }, '角色一開始不會任何魔法。第 1 天做了什麼，會決定領悟到的第一個概念。'),
     advForm('建立角色', async () => {
-      const res = await advApi({ op: 'create', join: join.value, name: name.value, look: look.value, motive: motive.value, concept: concept.value });
+      const res = await advApi({ op: 'create', join: join.value, name: name.value, look: look.value, motive: motive.value, focus: focus.value });
       advStore.set('code', res.code);
       await advDraw(wrap, `角色建好了。你的代碼是 ${res.code}，請抄下來。`);
     }),
