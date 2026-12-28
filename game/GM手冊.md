@@ -109,3 +109,9 @@
 - 每組 `state.hints` 加一個 `risk`：一句話講這條路的代價。三組之間方向和代價要真的不同。
 - 主持人睡眠提示靠守候時的 `pull`；守候中斷超過 5 分鐘，網頁就顯示睡眠中。
 - 不需要等行動就能補欄位：`node scripts/game.js patch <檔案>`，內容 `{"id":"p01","patch":{…}}`。
+
+## 危險事件
+
+照規則草案「危險會找上門」。結算時看各角色上次躲不掉的事是哪天，超過 5 天就埋徵兆（寫進劇情和 `state.ask`），隔天發生。
+區域事件記進世界紀事；別的角色同一天走到同一地點，也會碰上。
+`state.standingHints` 可給角色專屬的長期／戰鬥建議（never、persona、style、retreat、risk 為字串陣列；always、orders 為 `{cond,then}`）。不給正解。

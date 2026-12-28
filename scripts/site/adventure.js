@@ -44,6 +44,17 @@ function advHelp(open) {
     part('其他', ['右上角顯示「主持人睡眠中」時照樣可以送出，醒來就結算。']));
 }
 
+// 長期與戰鬥欄位的建議。點了接在後面，不蓋掉原本寫的；GM 可用 state.standingHints 換成角色專屬的
+const ADV_STANDING = {
+  never: ['不主動招惹怪物', '不為了錢冒生命危險', '欠人情一定還', '不丟下同行的人'],
+  persona: ['話少，先看再開口', '好奇心重，看到怪事忍不住靠近', '嘴硬心軟', '算得很清楚，不做虧本事'],
+  always: [{ cond: '遇到陌生人', then: '先聽，不急著答應' }, { cond: '晚上要過夜', then: '找有人或有遮蔽的地方' }, { cond: '有人求救', then: '先看清楚狀況，再決定幫不幫' }, { cond: '魔力只剩 1', then: '當天不再練新東西' }],
+  style: ['能避就避，非打不可時先觀察再動手', '護住同伴優先，打贏其次', '用地形和手邊的東西，不硬拚', '先發制人，拖久了不利'],
+  orders: [{ cond: '敵人很多', then: '找窄的地方，一次只面對一個' }, { cond: '敵人比自己快', then: '不追不跑，靠遮蔽物等牠過來' }, { cond: '看不出牠怎麼攻擊', then: '先退開觀察一輪' }, { cond: '同伴倒下', then: '先把人拖出來，不繼續打' }],
+  retreat: ['受傷就退', '魔力剩 1 就走', '對方不追就不打', '同伴撤完之後自己再走'],
+  risk: ['實戰中不試新招', '走投無路時可以賭一把', '為了救人可以冒受傷的險', '瀕死時什麼都試'],
+};
+
 const advStore = {
   get: k => { try { return localStorage.getItem('adv:' + k) || ''; } catch { return ''; } },
   set: (k, v) => { try { v ? localStorage.setItem('adv:' + k, v) : localStorage.removeItem('adv:' + k); } catch {} },
@@ -219,17 +230,31 @@ function advMine(wrap, s) {
   const risk = keptBox('risk', combat.risk, '冒險許可', '例如：實戰中不試新招；瀕死時可以賭一把');
   const orders = advIfs(`draft:${me.id}:standing:combat`, combat.ifs || [], '戰鬥指令（由上往下優先）', { cond: '敵人動作很慢', then: '繞到背後，不從正面打' });
 
-  const combatBox = more ? h('div', {}, h('h2', {}, '戰鬥準則'),
-    h('p', { class: 'muted' }, '全部選填。打起來時角色照這些行動，沒寫到的依性格和經驗判斷。注意：角色可能重傷或死亡，不會暫停確認，請想好什麼時候該退。'),
-    style.node, orders.node, retreat.node, risk.node) : null;
   blocks.experiment = fields[2];
   blocks.ifs = h('div', {}, ifs.node, picks('ifs', v => ifs.fill(v)));
+  const tips = { ...ADV_STANDING, ...st.standingHints };
+  const chips = (items, label, pick) => h('div', { class: 'adv-line adv-picks' }, h('span', {}, '加一條：'),
+    items.map(x => h('button', { class: 'ghost', type: 'button', title: x.then ? `如果${x.cond}，${x.then}` : x, onclick: () => pick(x) }, label(x))));
+  const addText = (key, box, draft) => chips(tips[key], x => x, x => {
+    if (!box.value.includes(x)) box.value = box.value.trim() ? box.value.trim() + '\n' + x : x;
+    advStore.set(draft, box.value);
+  });
+  const addIf = (key, block) => chips(tips[key], x => x.cond, x => {
+    const now = block.value();
+    if (!now.some(y => y.cond === x.cond) && now.length < 8) block.fill([...now, x]);
+  });
   const fixedBox = h('div', {}, h('h2', {}, '固定準則'),
     h('p', { class: 'muted' }, '寫一次，每天都生效。要改的話改完跟行動一起送出。'),
-    advLabel('行動準則與絕對不做的事（GM 一定遵守）', never), always.node, more ? persona.node : null);
+    advLabel('行動準則與絕對不做的事（GM 一定遵守）', never), addText('never', never, neverDraft),
+    always.node, addIf('always', always),
+    more ? [persona.node, addText('persona', persona.box, persona.draft)] : null);
   blocks.fixed = fixedBox;
-  if (combatBox) blocks.combat = combatBox;
+  const combatBox = more ? h('div', {}, h('h2', {}, '戰鬥準則'),
+    h('p', { class: 'muted' }, '全部選填。打起來時角色照這些行動，沒寫到的依性格和經驗判斷。注意：角色可能重傷或死亡，不會暫停確認，請想好什麼時候該退。'),
+    style.node, addText('style', style.box, style.draft), orders.node, addIf('orders', orders),
+    retreat.node, addText('retreat', retreat.box, retreat.draft), risk.node, addText('risk', risk.box, risk.draft)) : null;
   for (const x of extras) blocks[x.k] = x.node;
+  if (combatBox) blocks.combat = combatBox;
   // 收起只是藏起來，打過的字和已存的準則都還在
   // 新手期還沒解鎖的先不顯示；老角色和按了「全部打開」的人不受影響
   const allKey = `all:${me.id}`;
