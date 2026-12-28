@@ -65,13 +65,15 @@ function admin(q) {
   if (!q.key || q.key !== PropertiesService.getScriptProperties().getProperty('ADMIN_KEY')) throw new Error('管理金鑰不對');
 }
 function open(c) { var o = {}; Object.keys(c).forEach(function (k) { if (k !== 'code') o[k] = c[k]; }); return o; }
+// 主持人端不需要 Discord ID
+function forGm(c) { var o = open(c); delete o.discord; return o; }
 
 // 每個角色各玩各的：劇情鍵是 s:角色:天數，待結算的行動鍵是 a:角色
 function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true, v: 3, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
+  var db = load(), out = { ok: true, v: 4, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
@@ -127,6 +129,8 @@ function opSubmit(q) {
   DAILY_EXTRA.forEach(function (f) { var v = text(q.extra && q.extra[f], 500); if (v) a.extra[f] = v; });
   if (!a.goal && !a.plan) throw new Error('至少寫下想做什麼或打算怎麼做');
   if (q.standing) {
+    // 想在 Discord 被標記的人才填；只收數字 ID
+    if (q.standing.discord != null) c.discord = /^\d{15,22}$/.test(text(q.standing.discord, 30)) ? text(q.standing.discord, 30) : '';
     var s = q.standing, old = c.standing || {}, k = s.combat || old.combat || {};
     c.standing = {
       persona: text(s.persona == null ? old.persona : s.persona, 500), never: text(s.never, 1500), ifs: cleanIfs(s.ifs),
@@ -150,7 +154,7 @@ function opPull(q) {
   return {
     ok: true,
     waiting: list(db, 'c:').map(function (c) {
-      return { player: open(c), action: pending(db, c.id), story: storyOf(db, c.id) };
+      return { player: forGm(c), action: pending(db, c.id), story: storyOf(db, c.id) };
     }).filter(function (x) { return x.action; })
   };
 }
@@ -162,7 +166,7 @@ function opOverview(q) {
   return {
     ok: true,
     players: list(db, 'c:').map(function (c) {
-      return { player: open(c), action: pending(db, c.id), story: storyOf(db, c.id) };
+      return { player: forGm(c), action: pending(db, c.id), story: storyOf(db, c.id) };
     })
   };
 }
@@ -179,6 +183,7 @@ function opPublish(q) {
   if (q.state) { c.value.state = q.state; save(db, 'c:' + id, c.value); }
   a.resolved = true;
   save(db, 'a:' + id, a);
+  notify('「' + c.value.name + '」第 ' + a.day + ' 天的結果出來了。', c.value.discord);
   return { ok: true, day: a.day };
 }
 
@@ -190,4 +195,29 @@ function opPatch(q) {
   Object.keys(q.patch || {}).forEach(function (k) { c.value.state[k] = q.patch[k]; });
   save(db, 'c:' + id, c.value);
   return { ok: true };
+}
+
+// 發通知到 Discord。網址放在「指令碼屬性」DISCORD_WEBHOOK，沒設定就不發；發不出去不影響結算
+function notify(message, userId) {
+  var url = PropertiesService.getScriptProperties().getProperty('DISCORD_WEBHOOK');
+  if (!url) return false;
+  try {
+    UrlFetchApp.fetch(url, {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      // parse 空陣列：角色名裡就算寫了 @everyone 也不會標到人
+      payload: JSON.stringify({ content: (userId ? '<@' + userId + '> ' : '') + message, allowed_mentions: { parse: [], users: userId ? [userId] : [] } })
+    });
+    return true;
+  } catch (err) {
+    Logger.log('Discord 通知失敗：' + err.message);
+    return false;
+  }
+}
+
+// 在編輯器裡手動執行一次：授權對外連線，並送一則測試訊息
+function testDiscord() {
+  var url = PropertiesService.getScriptProperties().getProperty('DISCORD_WEBHOOK');
+  if (!url) throw new Error('還沒設定指令碼屬性 DISCORD_WEBHOOK');
+  var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ content: '冒險通知測試' }) });
+  Logger.log('已送出，回應碼 ' + res.getResponseCode());
 }

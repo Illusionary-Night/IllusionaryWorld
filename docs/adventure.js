@@ -304,9 +304,14 @@ function advMine(wrap, s) {
   applyShown();
   const tip = s.day <= ADV_TIPS.length && !advStore.get(allKey) ? h('div', { class: 'adv-ask' }, h('b', {}, `新手提示・第 ${s.day} 天`), h('p', {}, ADV_TIPS[s.day - 1]),
     h('button', { class: 'ghost', onclick: () => { advStore.set(allKey, '1'); advDraw(wrap); } }, '我會玩了，全部打開')) : null;
+  const dcDraft = `draft:${me.id}:standing:discord`;
+  const dc = h('input', { type: 'text', inputmode: 'numeric', maxlength: 22, placeholder: '一串數字', oninput: e => advStore.set(dcDraft, e.target.value) });
+  dc.value = advStore.get(dcDraft) || me.discord || '';
   const settings = custom ? h('details', { class: 'adv-settings' }, h('summary', { class: 'more' }, '＋ 加欄位／設定平常顯示哪些'),
     h('div', { class: 'adv-line' }, ADV_TOGGLES.map(([k, label]) => h('label', { class: 'adv-check' },
       h('input', { type: 'checkbox', checked: shown.has(k), onchange: e => { e.target.checked ? shown.add(k) : shown.delete(k); advStore.set(shownKey, JSON.stringify([...shown])); applyShown(); } }), label))),
+    s.v >= 4 ? [advLabel('Discord 使用者 ID（選填，結果出來時想被標記才填）', dc),
+      h('p', { class: 'muted' }, 'Discord 設定 → 進階 → 開啟開發者模式，再對自己的名字按右鍵「複製使用者 ID」。清空就不標記。')] : null,
     h('p', { class: 'muted' }, '收起的欄位內容不會刪掉。設定跟下一次送出的行動一起存起來。')) : null;
 
   if (st.health === '死亡') return [
@@ -364,6 +369,7 @@ function advMine(wrap, s) {
         body.standing.notes = {};
         for (const x of extras) (x.kind === 'kept' ? body.standing.notes : body.extra)[x.k] = x.box.value;
         body.standing.fields = [...shown];
+        if (s.v >= 4) body.standing.discord = dc.value.trim();
       }
       if (more) Object.assign(body.standing, { persona: persona.box.value, combat: { style: style.box.value, ifs: orders.value(), retreat: retreat.box.value, risk: risk.box.value } });
       await advApi(body);
@@ -374,6 +380,7 @@ function advMine(wrap, s) {
       for (const f of [persona, style, retreat, risk]) advStore.set(f.draft, '');
       orders.clearDraft();
       for (const x of extras) advStore.set(x.draft, '');
+      advStore.set(dcDraft, '');
       await advDraw(wrap, `✓ 已收到第 ${s.day} 天的行動。結算前都可以再改，結果出來這頁會自己更新。`);
     }),
     h('p', { class: 'foot-note' }, `角色代碼 ${advStore.get('code')}（換裝置要用，請抄下來）　`,
