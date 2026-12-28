@@ -103,12 +103,15 @@ function advMine(wrap, s) {
   const line = (name, ...kids) => h('div', { class: 'adv-line' }, h('span', { class: 'muted' }, name), ...kids.flat());
 
   const inputs = {}, hints = st.hints?.length ? st.hints : ADV_IDEAS, sample = st.hints?.[0] || ADV_DEFAULT;
+  // 每一欄各自挑建議：列出有填這一欄的那幾組，點了直接換掉這一欄
+  const picks = (k, fill) => h('div', { class: 'adv-line adv-picks' }, h('span', {}, '建議：'),
+    ...hints.filter(o => o[k]?.length).map(o => h('button', { class: 'ghost', type: 'button', title: k === 'ifs' ? o.ifs.map(x => `如果${x.cond}，${x.then}`).join('\n') : o[k], onclick: () => fill(o[k]) }, o.label)));
   const fields = ADV_FIELDS.map(([k, label]) => {
     const draft = `draft:${me.id}:${s.day}:${k}`;
     const box = h('textarea', { rows: k === 'plan' ? 4 : 2, placeholder: sample[k] ? '例如：' + sample[k] : '', maxlength: 1500, oninput: e => advStore.set(draft, e.target.value) });
     box.value = advStore.get(draft) || s.action?.[k] || '';
     inputs[k] = [box, draft];
-    return advLabel(label, box);
+    return h('div', {}, advLabel(label, box), picks(k, v => { box.value = v; advStore.set(draft, v); }));
   });
   const ifs = advIfs(`draft:${me.id}:${s.day}:ifs`, s.action?.ifs || [], '今天的「如果」（選填，沒發生就略過）', sample.ifs?.[0]);
 
@@ -123,12 +126,10 @@ function advMine(wrap, s) {
   } }, '沿用昨天的行動') : null;
 
   const apply = o => {
-    const typed = Object.values(inputs).some(([box]) => box.value.trim()) || ifs.value().length;
-    if (typed && !confirm('會蓋掉目前填的內容，確定帶入嗎？')) return;
     for (const [k, [box, draft]] of Object.entries(inputs)) { box.value = o[k] || ''; advStore.set(draft, box.value); }
     ifs.fill(o.ifs || []);
   };
-  const ideas = h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？帶入建議：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label)));
+  const ideas = h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？整組帶入：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label)));
 
   // 性格與戰鬥準則。舊版後端會丟掉這些欄位，所以 v 不到 2 就不顯示
   const more = s.v >= 2, combat = kept.combat || {};
@@ -171,6 +172,7 @@ function advMine(wrap, s) {
     copyLast,
     ...fields,
     ifs.node,
+    picks('ifs', v => ifs.fill(v)),
     h('h2', {}, '固定準則'),
     h('p', { class: 'muted' }, '寫一次，每天都生效。要改的話改完跟行動一起送出。'),
     advLabel('行動準則與絕對不做的事（GM 一定遵守）', never),
