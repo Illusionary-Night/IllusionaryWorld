@@ -26,6 +26,24 @@ const ADV_EXTRA = [
 ];
 const ADV_TOGGLES = [['experiment', '新用法'], ['ifs', '今天的如果'], ...ADV_EXTRA.map(x => [x[0], x[2]]), ['combat', '戰鬥準則']];
 const ADV_SHOWN = ['experiment', 'ifs', 'combat'];
+// 新手教學：欄位在前三天慢慢出現。數字是第幾天才出現
+const ADV_UNLOCK = { ifs: 2, experiment: 3, fixed: 3, combat: 4, settings: 4, extras: 4 };
+const ADV_TIPS = [
+  '寫大意就好，不會寫可以直接按建議。今天做了什麼，會決定你領悟到的第一個概念。',
+  '今天多了「如果」：先想好遇到狀況怎麼辦。嘗試會累積感悟，滿了、再成功一次就成招（第一招只要 2 點）。',
+  '今天多了「新用法」和「固定準則」。學到的東西可以自己組合。新手期到今天為止。',
+];
+
+function advHelp(open) {
+  const part = (title, items) => [h('h3', {}, title), h('ul', {}, items.map(x => h('li', {}, x)))];
+  return h('details', { class: 'adv-help', open }, h('summary', { class: 'more' }, '▸ 怎麼玩'),
+    part('每天做什麼', ['寫下角色今天想做什麼、打算怎麼做，送出。結算後看發生了什麼，再寫下一天。', '寫大意就好，劇情依你的意圖發展。吃飯、過夜、包紮角色會自己處理。', '一天三個時段（白天兩個、晚上一個）。晚上拿來做事，就沒辦法好好休息。']),
+    part('擲骰', ['有風險的事才擲兩顆六面骰：10 以上大成功，7～9 成功但有代價，6 以下沒成。', '做法聰明、打中弱點、用熟練的招式可以加值，最多 +2。重傷 −1。']),
+    part('魔法與成長', ['魔力、體力各 5 格。用熟練的招式耗 1 格，嘗試新用法耗 2 格；安穩睡一晚回滿。', '每嘗試一次新用法得 1 點感悟（大成功或失敗得 2 點）。滿 3 點且成功，就頓悟成招式。', '反覆觀察同一種現象 3 次，可以得到新的概念。']),
+    part('危險', ['第 4 天起失敗可能受傷，角色可能重傷甚至死亡，不會暫停確認。', '把撤退線寫在戰鬥準則裡。瀕死時要有人來救。']),
+    part('其他', ['右上角顯示「主持人睡眠中」時照樣可以送出，醒來就結算。']));
+}
+
 const advStore = {
   get: k => { try { return localStorage.getItem('adv:' + k) || ''; } catch { return ''; } },
   set: (k, v) => { try { v ? localStorage.setItem('adv:' + k, v) : localStorage.removeItem('adv:' + k); } catch {} },
@@ -66,6 +84,7 @@ async function advDraw(wrap, notice) {
   wrap.replaceChildren(...[
     h('div', { class: 'adv-head' }, h('h1', {}, '冒險'), advStatus(s)),
     h('p', { class: 'lead' }, '寫下角色今天想做什麼，結算後看發生了什麼，再決定下一天。'),
+    advHelp(!s.me || s.day === 1),
     notice || bad ? h('p', { class: 'adv-note' }, notice || bad) : null,
     ...(s.me ? advMine(wrap, s) : advJoin(wrap, s)),
   ].filter(Boolean));
@@ -205,11 +224,20 @@ function advMine(wrap, s) {
     style.node, orders.node, retreat.node, risk.node) : null;
   blocks.experiment = fields[2];
   blocks.ifs = h('div', {}, ifs.node, picks('ifs', v => ifs.fill(v)));
+  const fixedBox = h('div', {}, h('h2', {}, '固定準則'),
+    h('p', { class: 'muted' }, '寫一次，每天都生效。要改的話改完跟行動一起送出。'),
+    advLabel('行動準則與絕對不做的事（GM 一定遵守）', never), always.node, more ? persona.node : null);
+  blocks.fixed = fixedBox;
   if (combatBox) blocks.combat = combatBox;
   for (const x of extras) blocks[x.k] = x.node;
   // 收起只是藏起來，打過的字和已存的準則都還在
-  const applyShown = () => { for (const [k, node] of Object.entries(blocks)) node.hidden = custom && !shown.has(k); };
+  // 新手期還沒解鎖的先不顯示；老角色和按了「全部打開」的人不受影響
+  const allKey = `all:${me.id}`;
+  const locked = k => !advStore.get(allKey) && s.day < (ADV_UNLOCK[ADV_EXTRA.some(x => x[0] === k) ? 'extras' : k] || 1);
+  const applyShown = () => { for (const [k, node] of Object.entries(blocks)) node.hidden = locked(k) || (custom && k !== 'fixed' && !shown.has(k)); };
   applyShown();
+  const tip = s.day <= ADV_TIPS.length && !advStore.get(allKey) ? h('div', { class: 'adv-ask' }, h('b', {}, `新手提示・第 ${s.day} 天`), h('p', {}, ADV_TIPS[s.day - 1]),
+    h('button', { class: 'ghost', onclick: () => { advStore.set(allKey, '1'); advDraw(wrap); } }, '我會玩了，全部打開')) : null;
   const settings = custom ? h('details', { class: 'adv-settings' }, h('summary', { class: 'more' }, '＋ 加欄位／設定平常顯示哪些'),
     h('div', { class: 'adv-line' }, ADV_TOGGLES.map(([k, label]) => h('label', { class: 'adv-check' },
       h('input', { type: 'checkbox', checked: shown.has(k), onchange: e => { e.target.checked ? shown.add(k) : shown.delete(k); advStore.set(shownKey, JSON.stringify([...shown])); applyShown(); } }), label))),
@@ -242,19 +270,16 @@ function advMine(wrap, s) {
     h('h2', {}, `第 ${s.day} 天的行動` + (s.action ? '（已送出，等主持人結算）' : '')),
     h('p', { class: 'muted' }, '寫大意就好，劇情會依你的意圖發展，不一定照字面。吃飯、過夜、包紮這類常識角色會自己處理，不用寫。'),
     h('p', { class: 'muted' }, '一天三個時段（白天兩個、晚上一個），練功、探索、打聽、做工、趕路各佔一個。魔法和武藝都能練。寫超過就照順序做。'),
+    tip,
     ideas,
     hints.some(o => o.risk) ? h('ul', { class: 'adv-risk' }, hints.filter(o => o.risk).map(o => h('li', {}, h('b', {}, o.label), '：' + o.risk))) : null,
     copyLast,
-    settings,
+    locked('settings') ? null : settings,
     ...fields,
     ...extras.filter(x => x.kind === 'daily').map(x => x.node),
     blocks.ifs,
-    h('h2', {}, '固定準則'),
-    h('p', { class: 'muted' }, '寫一次，每天都生效。要改的話改完跟行動一起送出。'),
-    advLabel('行動準則與絕對不做的事（GM 一定遵守）', never),
-    always.node,
+    fixedBox,
     ...extras.filter(x => x.kind === 'kept').map(x => x.node),
-    more ? persona.node : null,
     combatBox,
     advForm(s.action ? '更新行動' : '送出行動', async () => {
       const body = { op: 'submit', code: advStore.get('code') };

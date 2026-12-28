@@ -61,3 +61,7 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv-risk { font-size:13px; color:var(--muted); padding-left:20px; margin:4px 0; }
 
 .adv [hidden] { display:none !important; }
+
+.adv-help { font-size:14px; margin:0 0 6px; }
+.adv-help h3 { font-size:14px; margin:10px 0 2px; }
+.adv-help ul { margin:2px 0; padding-left:20px; }
