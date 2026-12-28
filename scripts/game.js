@@ -7,6 +7,7 @@
 // 加 --local 改連本機試玩伺服器（scripts/game-preview.js）。
 const fs = require('fs'), path = require('path');
 const worldlog = require('./lib/worldlog');
+const actionlog = require('./lib/actionlog');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2), local = args.includes('--local');
 const [cmd, a, b] = args.filter(x => !x.startsWith('--'));
@@ -38,10 +39,13 @@ async function call(body) {
     const d = [1, 2].map(() => require('crypto').randomInt(1, 7)), bonus = Number(b) || 0, total = d[0] + d[1] + bonus;
     console.log(`${a || ''} ${d[0]}+${d[1]}${bonus ? (bonus > 0 ? '+' : '') + bonus : ''} = ${total} ${total >= 10 ? '成功' : total >= 7 ? '成功，有代價' : '沒成'}`.trim());
   } else if (cmd === 'pull') {
-    console.log(JSON.stringify(await call({ op: 'pull' }), null, 2));
+    const res = await call({ op: 'pull' });
+    if (!local) actionlog.save(res.waiting);
+    console.log(JSON.stringify(res, null, 2));
   } else if (cmd === 'wait') {
     let res;
     while (!(res = await call({ op: 'pull' }).catch(e => { console.error(e.message); return null; }))?.waiting.length) await new Promise(r => setTimeout(r, 15000));
+    if (!local) actionlog.save(res.waiting);
     console.log(JSON.stringify(res, null, 2));
   } else if (cmd === 'publish' && a) {
     const res = await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'publish' });

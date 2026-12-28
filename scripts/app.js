@@ -67,7 +67,7 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (url === '/api/adventure') {
-      adventure().catch(e => ({ ok: false, error: '連不上試算表：' + e.message })).then(r => ({ ...r, world: worldlog.read() })).then(r => send(200, 'application/json', JSON.stringify(r)));
+      adventure().catch(e => ({ ok: false, error: '連不上試算表：' + e.message })).then(r => ({ ...r, world: worldlog.read(), actions: require('./lib/actionlog').read() })).then(r => send(200, 'application/json', JSON.stringify(r)));
       return;
     }
     if (url === '/api/world') return send(200, 'application/json', JSON.stringify(getWorld()));

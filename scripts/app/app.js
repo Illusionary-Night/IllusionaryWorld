@@ -588,7 +588,12 @@ function viewPlay(main) {
   const field = (name, v) => v ? h('p', {}, h('span', { class: 'muted' }, name + '：'), v) : null;
   const ifs = list => (list || []).map(x => field('如果 ' + x.cond, x.then));
 
-  function card({ player: p, action: a, story, notes }) {
+  function card({ player: p, action: a, story, notes }, filled = {}) {
+    // 那一天玩家填了什麼（GM 取行動時在本機存的）
+    const asked = day => { const r = filled[day]; if (!r) return h('p', { class: 'muted' }, '當天填寫：沒有紀錄');
+      const st = r.standing || {};
+      return fold('當天填寫', field('目標', r.goal), field('做法', r.plan), field('新用法', r.experiment), ...ifs(r.ifs), field('內心想法', r.extra?.thought), field('想說的話', r.extra?.say), field('招式猜想', r.extra?.guess),
+        field('性格', st.persona), field('不做', st.never), ...ifs(st.ifs), field('打法', st.combat?.style), ...ifs(st.combat?.ifs), field('撤退線', st.combat?.retreat), field('冒險許可', st.combat?.risk)); };
     const s = p.state, last = story[story.length - 1];
     const gauge = n => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, 5 - n));
     return h('section', { style: 'border:1px solid var(--line); border-radius:12px; padding:12px 18px; margin:14px 0' },
@@ -605,7 +610,7 @@ function viewPlay(main) {
         h('span', { class: 'adv-skill', tabindex: '0' }, `${x.name} ${x.points}/${x.need ?? 3}`, x.desc ? h('span', { class: 'adv-pop' }, x.desc) : null))) : field('感悟', ''),
       field('筆記', s.note && h('div', { style: 'white-space:pre-line' }, s.note.replace(/｜/g, '：'))),
       h('h3', {}, '走向'),
-      story.length ? h('ol', {}, story.map(x => h('li', {}, fold(`第 ${x.day} 天・${x.title}`, ...paras(x.text), h('div', { class: 'muted' }, ...paras(x.report)))))) : h('p', { class: 'muted' }, '還沒開始。'),
+      story.length ? h('ol', {}, story.map(x => h('li', {}, fold(`第 ${x.day} 天・${x.title}`, ...paras(x.text), h('div', { class: 'muted' }, ...paras(x.report)), asked(x.day))))) : h('p', { class: 'muted' }, '還沒開始。'),
       a ? fold('等待中的行動', field('目標', a.goal), field('做法', a.plan), field('新用法', a.experiment), ...ifs(a.ifs), field('內心想法', a.extra?.thought), field('想說的話', a.extra?.say), field('招式猜想', a.extra?.guess)) : null,
       p.state.echoes?.length ? fold('迴響', ...p.state.echoes.map(x => field(`第 ${x.day} 天`, x.text))) : null,
       p.state.people?.length || p.state.promises?.length ? fold('人物與約定', ...(p.state.promises || []).map(x => field(x.due ? `第 ${x.due} 天前` : '約定', x.text)), ...(p.state.people || []).map(x => field(x.name, x.note))) : null,
@@ -652,7 +657,7 @@ function viewPlay(main) {
     const error = res.error === '不認得的操作' ? 'Google 上的後端還是舊版，請重新貼上 game/Code.gs 並部署新版本。' : res.error;
     box.replaceChildren(h('div', { class: 'row' }, h('h1', { class: 'grow' }, '冒險'), h('button', { class: 'ghost', onclick: load }, '重新整理')),
       ...(res.world?.length ? [chronicle(res.world)] : []),
-      ...(res.ok ? (res.players.length ? res.players.map(card) : [h('p', { class: 'muted' }, '還沒有人建角色。')]) : [h('p', {}, error)]));
+      ...(res.ok ? (res.players.length ? res.players.map(x => card(x, res.actions?.[x.player.id])) : [h('p', { class: 'muted' }, '還沒有人建角色。')]) : [h('p', {}, error)]));
   }
   load();
 }
