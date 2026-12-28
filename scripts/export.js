@@ -51,6 +51,10 @@ fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'data.json'), JSON.stringify(data));
 for (const f of ['index.html', 'site.js', 'adventure.js']) fs.copyFileSync(path.join(__dirname, 'site', f), path.join(out, f));
 fs.writeFileSync(path.join(out, 'site.css'), fs.readFileSync(path.join(__dirname, 'app', 'app.css'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'site', 'site.css'), 'utf8'));
+// 檔名後面加內容雜湊，改版後瀏覽器不會繼續用暫存的舊檔
+const stamp = f => f + '?v=' + require('crypto').createHash('sha1').update(fs.readFileSync(path.join(out, f))).digest('hex').slice(0, 8);
+const page = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace(/(href|src)="(site\.css|site\.js|adventure\.js)"/g, (m, k, f) => `${k}="${stamp(f)}"`);
+fs.writeFileSync(path.join(out, 'index.html'), page);
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 fs.writeFileSync(path.join(out, 'game-config.json'), rd('game/config.json') || '{ "endpoint": "" }\n');
 
