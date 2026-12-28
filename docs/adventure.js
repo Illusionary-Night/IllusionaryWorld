@@ -161,7 +161,9 @@ function advMine(wrap, s) {
     line('概念', tags(st.concepts)),
     st.skills.length ? h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '招式'), ...st.skills.map(x =>
       // 滑鼠移上去或點一下顯示效果；手機靠 tabindex 取得焦點
-      h('span', { class: 'adv-skill', tabindex: '0' }, x.name, x.desc ? h('span', { class: 'adv-pop' }, x.desc) : null))) : line('招式', tags([])),
+      h('span', { class: 'adv-skill', tabindex: '0' }, x.name, x.plus || x.minus ? '＊' : null, x.desc ? h('span', { class: 'adv-pop' }, x.desc,
+        x.plus ? h('span', { class: 'adv-trait' }, '你的優點：' + x.plus) : null,
+        x.minus ? h('span', { class: 'adv-trait' }, '你的缺點：' + x.minus) : null) : null))) : line('招式', tags([])),
     line('感悟', tags(st.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`))),
     st.observe.length ? line('觀察中', tags(st.observe.map(x => `${x.concept} ${x.count}/3`))) : null,
     st.note ? line('備註', st.note) : null,

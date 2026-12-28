@@ -598,7 +598,9 @@ function viewPlay(main) {
       field('狀態', `${s.health}　魔力 ${gauge(s.mana)}　體力 ${gauge(s.stamina ?? 5)}`),
       field('概念', s.concepts.join('、') || '還沒有'),
       s.skills.length ? h('div', { class: 'row adv-skills', style: 'flex-wrap:wrap; margin:1em 0' }, h('span', { class: 'muted' }, '招式：'), ...s.skills.map(x =>
-        h('span', { class: 'adv-skill', tabindex: '0' }, x.name, x.desc ? h('span', { class: 'adv-pop' }, x.desc) : null))) : field('招式', '還沒有'),
+        h('span', { class: 'adv-skill', tabindex: '0' }, x.name, x.plus || x.minus ? '＊' : null, x.desc ? h('span', { class: 'adv-pop' }, x.desc,
+          x.plus ? h('span', { class: 'adv-trait' }, '個人優點：' + x.plus) : null,
+          x.minus ? h('span', { class: 'adv-trait' }, '個人缺點：' + x.minus) : null) : null))) : field('招式', '還沒有'),
       field('感悟', s.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`).join('、')),
       field('備註', s.note),
       h('h3', {}, '走向'),

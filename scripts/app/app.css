@@ -137,3 +137,5 @@ th { color:var(--muted); font-weight:400; }
 .adv-skill:hover .adv-pop, .adv-skill:focus .adv-pop { display:block; }
 .adv-picks { margin-top:-4px; font-size:13px; color:var(--muted); }
 .adv-picks button { padding:2px 10px; font-size:13px; }
+
+.adv-trait { display:block; margin-top:6px; color:var(--mint); }
