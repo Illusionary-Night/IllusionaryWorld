@@ -119,7 +119,7 @@ function advMine(wrap, s) {
     line('體力', h('b', {}, '●'.repeat(Math.max(0, st.stamina ?? 5)) + '○'.repeat(Math.max(0, 5 - (st.stamina ?? 5))))),
     line('概念', tags(st.concepts)),
     line('招式', tags(st.skills.map(x => x.desc ? `${x.name}：${x.desc}` : x.name))),
-    line('感悟', tags(st.insight.map(x => `${x.name} ${x.points}/${s.day <= 4 && !st.skills.length ? 2 : 3}`))),
+    line('感悟', tags(st.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`))),
     st.observe.length ? line('觀察中', tags(st.observe.map(x => `${x.concept} ${x.count}/3`))) : null,
     st.note ? line('備註', st.note) : null,
     h('h2', {}, `第 ${s.day} 天的行動` + (s.action ? '（已送出，等主持人結算）' : '')),
