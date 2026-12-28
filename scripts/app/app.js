@@ -611,7 +611,7 @@ function viewPlay(main) {
 
   // 世界紀事：可以依天數、地點、角色排
   let order = 'day';
-  const region = p => (p.match(/灰井驛|鹽倉|三岔集|商隊|小村/) || [p])[0];
+  const region = p => (p.match(/深晶商隊|邊路商隊|甕村|灰井驛|鹽倉|三岔集/) || [p])[0];
   function chronicle(list) {
     const node = h('details', { style: 'border:1px solid var(--line); border-radius:12px; padding:12px 18px; margin:14px 0' });
     const body = h('div');
