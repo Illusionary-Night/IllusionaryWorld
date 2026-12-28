@@ -602,7 +602,7 @@ function viewPlay(main) {
           x.plus ? h('span', { class: 'adv-trait' }, '個人優點：' + x.plus) : null,
           x.minus ? h('span', { class: 'adv-trait' }, '個人缺點：' + x.minus) : null) : null))) : field('招式', '還沒有'),
       field('感悟', s.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`).join('、')),
-      field('備註', s.note),
+      field('筆記', s.note && h('div', { style: 'white-space:pre-line' }, s.note.replace(/｜/g, '：'))),
       h('h3', {}, '走向'),
       story.length ? h('ol', {}, story.map(x => h('li', {}, fold(`第 ${x.day} 天・${x.title}`, ...paras(x.text), h('div', { class: 'muted' }, ...paras(x.report)))))) : h('p', { class: 'muted' }, '還沒開始。'),
       a ? fold('等待中的行動', field('目標', a.goal), field('做法', a.plan), field('新用法', a.experiment), ...ifs(a.ifs), field('內心想法', a.extra?.thought), field('想說的話', a.extra?.say), field('招式猜想', a.extra?.guess)) : null,

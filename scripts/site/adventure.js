@@ -134,6 +134,19 @@ function advStatus(s) {
       h('p', { class: 'muted' }, '準則要按「送出行動」或「更新行動」才會存起來。')));
 }
 
+// 筆記：一行一則「類別｜內容」，同類放一起；舊的分號長句也拆成清單
+function advNotes(note) {
+  if (!note) return null;
+  const groups = new Map();
+  for (const item of note.split(/\n|；(?![^（]*）)/).map(x => x.trim()).filter(Boolean)) {
+    const [kind, rest] = item.includes('｜') ? item.split('｜') : ['其他', item];
+    if (!groups.has(kind)) groups.set(kind, []);
+    groups.get(kind).push(rest);
+  }
+  return h('div', { class: 'adv-notes' }, [...groups].map(([kind, items]) =>
+    h('div', { class: 'adv-note-group' }, h('span', { class: 'muted' }, kind), h('ul', {}, items.map(x => h('li', {}, x))))));
+}
+
 // 認識的人和答應過的事，由主持人結算時整理
 function advBonds(st, day) {
   const people = st.people || [], promises = st.promises || [];
@@ -289,7 +302,7 @@ function advMine(wrap, s) {
         x.minus ? h('span', { class: 'adv-trait' }, '你的缺點：' + x.minus) : null) : null))) : line('招式', tags([])),
     line('感悟', tags(st.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`))),
     st.observe.length ? line('觀察中', tags(st.observe.map(x => `${x.concept} ${x.count}/3`))) : null,
-    st.note ? line('備註', st.note) : null,
+    advNotes(st.note),
     advBonds(st, s.day),
     st.ask?.length ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.map(x => h('li', {}, x)))) : null,
     h('h2', {}, `第 ${s.day} 天的行動` + (s.action ? '（已送出，等主持人結算）' : '')),
