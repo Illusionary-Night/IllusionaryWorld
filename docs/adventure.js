@@ -165,6 +165,7 @@ function advMine(wrap, s) {
     line('感悟', tags(st.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`))),
     st.observe.length ? line('觀察中', tags(st.observe.map(x => `${x.concept} ${x.count}/3`))) : null,
     st.note ? line('備註', st.note) : null,
+    st.ask?.length ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.map(x => h('li', {}, x)))) : null,
     h('h2', {}, `第 ${s.day} 天的行動` + (s.action ? '（已送出，等主持人結算）' : '')),
     h('p', { class: 'muted' }, '寫大意就好，劇情會依你的意圖發展，不一定照字面。吃飯、過夜、包紮這類常識角色會自己處理，不用寫。'),
     h('p', { class: 'muted' }, '一天三個時段（白天兩個、晚上一個），練功、探索、打聽、做工、趕路各佔一個。魔法和武藝都能練。寫超過就照順序做。'),
