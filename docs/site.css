@@ -129,6 +129,13 @@ th { color:var(--muted); font-weight:400; }
 .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; }
 .cards .node { margin:0; }
 
+/* 招式效果彈出框，觀測台與公開網頁共用 */
+.adv-skills { position:relative; }
+.adv-skill { border:1px solid var(--line); border-radius:999px; padding:1px 10px; cursor:help; }
+.adv-skill:hover, .adv-skill:focus { border-color:var(--mint); outline:none; }
+.adv-pop { display:none; position:absolute; left:0; right:0; top:100%; z-index:5; max-width:420px; background:var(--panel); border:1px solid var(--mint); border-radius:10px; padding:8px 12px; font-size:14px; box-shadow:0 6px 18px rgba(0,0,0,.25); }
+.adv-skill:hover .adv-pop, .adv-skill:focus .adv-pop { display:block; }
+
 /* 對外網頁：疊在觀測台樣式上 */
 .home h1 { font-size:30px; letter-spacing:.1em; margin:10px 0 6px; }
 .home .lead { color:var(--muted); margin:0 0 26px; }
@@ -173,8 +180,3 @@ th { color:var(--muted); font-weight:400; }
 .adv-if { border-left:3px solid var(--line); padding:2px 0 8px 12px; margin:10px 0; }
 .adv-if .adv-field { margin:4px 0; }
 .adv-report { border-top:1px solid var(--line); margin-top:8px; padding-top:6px; font-size:14px; color:var(--muted); }
-.adv-skills { position:relative; }
-.adv-skill { border:1px solid var(--line); border-radius:999px; padding:1px 10px; cursor:help; }
-.adv-skill:hover, .adv-skill:focus { border-color:var(--mint); outline:none; }
-.adv-pop { display:none; position:absolute; left:0; right:0; top:100%; z-index:5; max-width:420px; background:var(--panel); border:1px solid var(--mint); border-radius:10px; padding:8px 12px; font-size:14px; box-shadow:0 6px 18px rgba(0,0,0,.25); }
-.adv-skill:hover .adv-pop, .adv-skill:focus .adv-pop { display:block; }
