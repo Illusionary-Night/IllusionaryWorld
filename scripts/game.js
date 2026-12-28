@@ -12,6 +12,18 @@ const args = process.argv.slice(2), local = args.includes('--local');
 const [cmd, a, b] = args.filter(x => !x.startsWith('--'));
 const read = p => { try { return fs.readFileSync(path.join(root, p), 'utf8').trim(); } catch { return ''; } };
 
+// 依世界紀事的跨線紀錄，更新各角色的「迴響」
+async function syncEchoes() {
+  const log = worldlog.read(), { players } = await call({ op: 'overview' });
+  for (const { player } of players) {
+    const echoes = log.filter(x => player.name.startsWith(x.who) && x.cross.length)
+      .map(x => ({ day: x.day, text: x.what + '——有人聽說了。' }));
+    if (JSON.stringify(echoes) === JSON.stringify(player.state.echoes || [])) continue;
+    await call({ op: 'patch', id: player.id, patch: { echoes } });
+    console.log('迴響更新：' + player.name);
+  }
+}
+
 async function call(body) {
   const url = local ? 'http://127.0.0.1:4750/api' : JSON.parse(read('game/config.json') || '{}').endpoint;
   const key = local ? 'local-key' : read('game/admin.key');
@@ -35,8 +47,11 @@ async function call(body) {
     const res = await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'publish' });
     worldlog.sort();
     console.log(`已發布第 ${res.day} 天`);
+    await syncEchoes();
+  } else if (cmd === 'echoes') {
+    await syncEchoes();
   } else if (cmd === 'patch' && a) {
     await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'patch' });
     console.log('已更新角色狀態');
-  } else console.log('用法：node scripts/game.js pull|wait|roll|publish|patch（說明見檔案開頭）');
+  } else console.log('用法：node scripts/game.js pull|wait|roll|publish|patch|echoes（說明見檔案開頭）');
 })().catch(e => { console.error(e.message); process.exitCode = 1; });

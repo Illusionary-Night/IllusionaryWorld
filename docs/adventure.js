@@ -164,6 +164,17 @@ function advNotes(note) {
     h('section', { class: 'adv-group' }, h('h4', {}, kind), list.map(x => h('p', {}, x)))));
 }
 
+// 迴響：自己留下的事被別人遇到了。只說被聽到或看到，不說是誰、在做什麼
+function advEchoes(id, echoes) {
+  if (!echoes?.length) return null;
+  const key = 'echoes:' + id, seen = Number(advStore.get(key)) || 0, fresh = echoes.length - seen;
+  const node = advFold('echoes', '迴響', fresh > 0 ? `新的 ${fresh} 則` : `${echoes.length} 則`,
+    h('p', { class: 'muted' }, '你做過的事，傳到了別人那裡。'),
+    h('section', { class: 'adv-group' }, [...echoes].reverse().map(x => h('p', {}, h('span', { class: 'muted' }, `第 ${x.day} 天　`), x.text))));
+  if (fresh > 0) { node.classList.add('adv-fresh'); node.querySelector('summary').addEventListener('click', () => advStore.set(key, String(echoes.length))); }
+  return node;
+}
+
 // 認識的人和答應過的事，由主持人結算時整理
 function advBonds(st, day) {
   const people = st.people || [], promises = st.promises || [];
@@ -325,6 +336,7 @@ function advMine(wrap, s) {
       : h('span', { class: 'muted' }, '還沒有')),
     st.observe.length ? h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '觀察中'), st.observe.map(x =>
       advTip(`${x.concept} ${x.count}/3`, x.desc || '反覆觀察同一種現象。', h('span', { class: 'adv-trait' }, `再觀察 ${3 - x.count} 次可以得到這個概念。`)))) : null,
+    advEchoes(me.id, st.echoes),
     advNotes(st.note),
     advBonds(st, s.day),
     st.ask?.length ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.map(x => h('li', {}, x)))) : null,

@@ -76,3 +76,6 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv .adv-group p { margin:0; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; line-height:1.6; }
 .adv .adv-group p:last-child { border-bottom:0; }
 .adv-fold .adv-turn { background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:4px 0 10px; }
+
+.adv-fold.adv-fresh { border-color:var(--mint); }
+.adv-fold.adv-fresh > summary small { color:var(--mint); }

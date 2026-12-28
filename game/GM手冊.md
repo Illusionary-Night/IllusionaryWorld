@@ -124,3 +124,8 @@
 ## 感悟與觀察的說明
 
 `state.insight`、`state.observe` 每一項都寫 `desc`（一句話：在摸索什麼、成了大概能做什麼，只寫角色知道的）。新概念要在 `scripts/site/adventure.js` 的 `ADV_CONCEPTS` 補說明，或放進 `state.conceptInfo`。
+
+## 迴響
+
+別人遇到某角色留下的事，不寫進那個角色的劇情；在世界紀事那條加「進入」或「改寫」，發布時會自動更新來源角色的 `state.echoes`（手動：`node scripts/game.js echoes`）。
+紀事的「發生了什麼」會原樣給玩家看，只寫旁人看得到的部分。`state` 整份覆蓋時帶著 echoes。

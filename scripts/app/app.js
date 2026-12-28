@@ -607,6 +607,7 @@ function viewPlay(main) {
       h('h3', {}, '走向'),
       story.length ? h('ol', {}, story.map(x => h('li', {}, fold(`第 ${x.day} 天・${x.title}`, ...paras(x.text), h('div', { class: 'muted' }, ...paras(x.report)))))) : h('p', { class: 'muted' }, '還沒開始。'),
       a ? fold('等待中的行動', field('目標', a.goal), field('做法', a.plan), field('新用法', a.experiment), ...ifs(a.ifs), field('內心想法', a.extra?.thought), field('想說的話', a.extra?.say), field('招式猜想', a.extra?.guess)) : null,
+      p.state.echoes?.length ? fold('迴響', ...p.state.echoes.map(x => field(`第 ${x.day} 天`, x.text))) : null,
       p.state.people?.length || p.state.promises?.length ? fold('人物與約定', ...(p.state.promises || []).map(x => field(x.due ? `第 ${x.due} 天前` : '約定', x.text)), ...(p.state.people || []).map(x => field(x.name, x.note))) : null,
       p.standing ? fold('固定準則', field('性格', p.standing.persona), field('不做', p.standing.never), ...ifs(p.standing.ifs),
         field('打法', p.standing.combat?.style), ...ifs(p.standing.combat?.ifs), field('撤退線', p.standing.combat?.retreat), field('冒險許可', p.standing.combat?.risk), field('對人的態度', p.standing.notes?.attitude), field('賭局／交易準則', p.standing.notes?.gamble)) : null,
