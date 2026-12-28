@@ -38,6 +38,18 @@ setInterval(() => {
   if (msg) for (const r of clients) r.write(msg);
 }, 1000);
 
+// 冒險總覽：用管理金鑰向試算表要全部角色，附上本機的 GM 筆記。
+// GAME_URL / GAME_KEY 可指向本機試玩伺服器。
+async function adventure() {
+  const read = f => { try { return fs.readFileSync(path.join(world.root, 'game', f), 'utf8').trim(); } catch { return ''; } };
+  const url = process.env.GAME_URL || JSON.parse(read('config.json') || '{}').endpoint;
+  const key = process.env.GAME_KEY || read('admin.key');
+  if (!url || !key) return { ok: false, error: '缺 game/config.json 或 game/admin.key' };
+  const res = await fetch(url, { method: 'POST', body: JSON.stringify({ op: 'overview', key }), signal: AbortSignal.timeout(30000) }).then(r => r.json());
+  if (res.ok) for (const p of res.players) p.notes = /^p\d+$/.test(p.player.id) ? read(path.join('結算', `筆記-${p.player.id}.md`)) : '';
+  return res;
+}
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 let origin = '';
 const server = http.createServer((req, res) => {
@@ -51,6 +63,10 @@ const server = http.createServer((req, res) => {
       res.write('retry: 2000\n\n');
       clients.add(res);
       req.on('close', () => clients.delete(res));
+      return;
+    }
+    if (url === '/api/adventure') {
+      adventure().catch(e => ({ ok: false, error: '連不上試算表：' + e.message })).then(r => send(200, 'application/json', JSON.stringify(r)));
       return;
     }
     if (url === '/api/world') return send(200, 'application/json', JSON.stringify(getWorld()));

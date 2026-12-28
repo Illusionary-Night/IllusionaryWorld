@@ -80,7 +80,7 @@ async function refreshLive() {
 }
 
 // ---------- 外框 ----------
-const VIEWS = [['sky', '關係圖'], ['review', '待審'], ['codex', '圖鑑'], ['issues', '問題'], ['tasks', '指令'], ['log', '紀錄']];
+const VIEWS = [['sky', '關係圖'], ['review', '待審'], ['codex', '圖鑑'], ['issues', '問題'], ['tasks', '指令'], ['log', '紀錄'], ['play', '冒險']];
 let current = '';
 function openCount() {
   const q = L?.questions?.questions?.length || 0;
@@ -110,7 +110,7 @@ function route(force) {
   current = v;
   const main = $('#main');
   main.replaceChildren();
-  ({ sky: viewSky, review: viewReview, codex: viewCodex, issues: viewIssues, tasks: viewTasks, log: viewLog })[v](main, arg);
+  ({ sky: viewSky, review: viewReview, codex: viewCodex, issues: viewIssues, tasks: viewTasks, log: viewLog, play: viewPlay })[v](main, arg);
   renderChrome();
 }
 window.addEventListener('hashchange', () => route());
@@ -577,4 +577,44 @@ function settingsDialog() {
       h('button', { class: 'fill', onclick: () => dlg.close() }, '完成')));
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg); dlg.showModal();
+}
+
+// ---------- 冒險總覽 ----------
+function viewPlay(main) {
+  const box = h('div', { class: 'wrap' });
+  main.append(h('div', { class: 'page' }, box));
+  const paras = t => (t || '').split('\n').filter(x => x.trim()).map(x => h('p', {}, x));
+  const fold = (title, ...kids) => h('details', {}, h('summary', { style: 'cursor:pointer' }, title), ...kids);
+  const field = (name, v) => v ? h('p', {}, h('span', { class: 'muted' }, name + '：'), v) : null;
+  const ifs = list => (list || []).map(x => field('如果 ' + x.cond, x.then));
+
+  function card({ player: p, action: a, story, notes }) {
+    const s = p.state, last = story[story.length - 1];
+    const gauge = n => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, 5 - n));
+    return h('section', { style: 'border:1px solid var(--line); border-radius:12px; padding:12px 18px; margin:14px 0' },
+      h('div', { class: 'row' }, h('h2', { class: 'grow', style: 'margin:0' }, p.name),
+        h('span', { class: 'tag ' + (a ? 'gold' : 'mute') }, a ? `第 ${a.day} 天待結算` : `玩到第 ${story.length} 天`)),
+      h('p', { class: 'muted' }, [p.look, p.motive, p.focus && '在意：' + p.focus].filter(Boolean).join('　')),
+      field('狀態', `${s.health}　魔力 ${gauge(s.mana)}　體力 ${gauge(s.stamina ?? 5)}`),
+      field('概念', s.concepts.join('、') || '還沒有'),
+      field('招式', s.skills.map(x => x.name).join('、') || '還沒有'),
+      field('感悟', s.insight.map(x => `${x.name} ${x.points}/${x.need ?? 3}`).join('、')),
+      field('備註', s.note),
+      h('h3', {}, '走向'),
+      story.length ? h('ol', {}, story.map(x => h('li', {}, fold(`第 ${x.day} 天・${x.title}`, ...paras(x.text), h('div', { class: 'muted' }, ...paras(x.report)))))) : h('p', { class: 'muted' }, '還沒開始。'),
+      a ? fold('等待中的行動', field('目標', a.goal), field('做法', a.plan), field('新用法', a.experiment), ...ifs(a.ifs)) : null,
+      p.standing ? fold('固定準則', field('不做', p.standing.never), ...ifs(p.standing.ifs)) : null,
+      notes ? fold('GM 伏筆（會爆雷）', ...paras(notes)) : null);
+  }
+
+  async function load() {
+    box.replaceChildren(h('h1', {}, '冒險'), h('p', { class: 'muted' }, '讀取中…'));
+    let res;
+    try { res = await (await fetch('/api/adventure')).json(); } catch { res = { ok: false, error: '觀測台沒有回應' }; }
+    if (!box.isConnected) return;
+    const error = res.error === '不認得的操作' ? 'Google 上的後端還是舊版，請重新貼上 game/Code.gs 並部署新版本。' : res.error;
+    box.replaceChildren(h('div', { class: 'row' }, h('h1', { class: 'grow' }, '冒險'), h('button', { class: 'ghost', onclick: load }, '重新整理')),
+      ...(res.ok ? (res.players.length ? res.players.map(card) : [h('p', { class: 'muted' }, '還沒有人建角色。')]) : [h('p', {}, error)]));
+  }
+  load();
 }

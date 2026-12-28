@@ -21,7 +21,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, overview: opOverview };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -126,6 +126,18 @@ function opPull(q) {
     waiting: list(db, 'c:').map(function (c) {
       return { player: open(c), action: pending(db, c.id), story: storyOf(db, c.id) };
     }).filter(function (x) { return x.action; })
+  };
+}
+
+// 主持人總覽：所有角色的狀態與劇情（不含角色代碼）
+function opOverview(q) {
+  admin(q);
+  var db = load();
+  return {
+    ok: true,
+    players: list(db, 'c:').map(function (c) {
+      return { player: open(c), action: pending(db, c.id), story: storyOf(db, c.id) };
+    })
   };
 }
 
