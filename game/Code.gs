@@ -67,7 +67,7 @@ function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true };
+  var db = load(), out = { ok: true, v: 2 }; // v 讓網頁知道後端收得下哪些欄位
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
@@ -91,6 +91,7 @@ function opCreate(q) {
   var code = 'C-' + Utilities.getUuid().slice(0, 8).toUpperCase();
   save(db, 'c:' + id, {
     id: id, code: code, name: name, look: text(q.look, 300), motive: text(q.motive, 300), focus: text(q.focus, 300),
+    standing: { persona: text(q.persona, 500), never: '', ifs: [] },
     state: { health: '完好', mana: 5, concepts: [], skills: [], insight: [], observe: [], note: '' }
   });
   return { ok: true, code: code };
@@ -110,7 +111,11 @@ function opSubmit(q) {
   a.ifs = cleanIfs(q.ifs);
   if (!a.goal && !a.plan) throw new Error('至少寫下想做什麼或打算怎麼做');
   if (q.standing) {
-    c.standing = { never: text(q.standing.never, 1500), ifs: cleanIfs(q.standing.ifs) };
+    var s = q.standing, old = c.standing || {}, k = s.combat || old.combat || {};
+    c.standing = {
+      persona: text(s.persona == null ? old.persona : s.persona, 500), never: text(s.never, 1500), ifs: cleanIfs(s.ifs),
+      combat: { style: text(k.style, 500), ifs: cleanIfs(k.ifs), retreat: text(k.retreat, 500), risk: text(k.risk, 500) }
+    };
     save(db, 'c:' + c.id, c);
   }
   save(db, 'a:' + c.id, a);

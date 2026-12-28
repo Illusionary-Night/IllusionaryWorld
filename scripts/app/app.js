@@ -603,7 +603,8 @@ function viewPlay(main) {
       h('h3', {}, '走向'),
       story.length ? h('ol', {}, story.map(x => h('li', {}, fold(`第 ${x.day} 天・${x.title}`, ...paras(x.text), h('div', { class: 'muted' }, ...paras(x.report)))))) : h('p', { class: 'muted' }, '還沒開始。'),
       a ? fold('等待中的行動', field('目標', a.goal), field('做法', a.plan), field('新用法', a.experiment), ...ifs(a.ifs)) : null,
-      p.standing ? fold('固定準則', field('不做', p.standing.never), ...ifs(p.standing.ifs)) : null,
+      p.standing ? fold('固定準則', field('性格', p.standing.persona), field('不做', p.standing.never), ...ifs(p.standing.ifs),
+        field('打法', p.standing.combat?.style), ...ifs(p.standing.combat?.ifs), field('撤退線', p.standing.combat?.retreat), field('冒險許可', p.standing.combat?.risk)) : null,
       notes ? fold('GM 伏筆（會爆雷）', ...paras(notes)) : null);
   }
 

@@ -124,6 +124,20 @@ function advMine(wrap, s) {
   };
   const ideas = hints.length ? h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？帶入建議：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label))) : null;
 
+  // 性格與戰鬥準則。舊版後端會丟掉這些欄位，所以 v 不到 2 就不顯示
+  const more = s.v >= 2, combat = kept.combat || {};
+  const keptBox = (key, saved, label, hint) => {
+    const draft = `draft:${me.id}:standing:${key}`;
+    const box = h('textarea', { rows: 2, maxlength: 500, placeholder: hint, oninput: e => advStore.set(draft, e.target.value) });
+    box.value = advStore.get(draft) || saved || '';
+    return { box, draft, node: advLabel(label, box) };
+  };
+  const persona = keptBox('persona', kept.persona, '性格（選填）', '例如：話少、謹慎，欠人情一定還，被看不起時會硬撐');
+  const style = keptBox('style', combat.style, '打法傾向', '例如：能避就避；非打不可時先觀察再動手');
+  const retreat = keptBox('retreat', combat.retreat, '撤退線', '例如：受傷就退，魔力剩 1 就跑');
+  const risk = keptBox('risk', combat.risk, '冒險許可', '例如：實戰中不試新招；瀕死時可以賭一把');
+  const orders = advIfs(`draft:${me.id}:standing:combat`, combat.ifs || [], '戰鬥指令（由上往下優先）', { cond: '敵人動作很慢', then: '繞到背後，不從正面打' });
+
   return [
     ...advStory(s),
     h('h2', {}, me.name),
@@ -146,16 +160,23 @@ function advMine(wrap, s) {
     h('p', { class: 'muted' }, '寫一次，每天都生效。要改的話改完跟行動一起送出。'),
     advLabel('行動準則與絕對不做的事（GM 一定遵守）', never),
     always.node,
+    ...(more ? [persona.node,
+      h('h2', {}, '戰鬥準則'),
+      h('p', { class: 'muted' }, '全部選填。打起來時角色照這些行動，沒寫到的依性格和經驗判斷。遇到可能致命或改變劇情走向的大戰，GM 會先停下來讓你調整。'),
+      style.node, orders.node, retreat.node, risk.node] : []),
     advForm(s.action ? '更新行動' : '送出行動', async () => {
       const body = { op: 'submit', code: advStore.get('code') };
       for (const [k, [box]] of Object.entries(inputs)) body[k] = box.value;
       body.ifs = ifs.value();
       body.standing = { never: never.value, ifs: always.value() };
+      if (more) Object.assign(body.standing, { persona: persona.box.value, combat: { style: style.box.value, ifs: orders.value(), retreat: retreat.box.value, risk: risk.box.value } });
       await advApi(body);
       for (const [, draft] of Object.values(inputs)) advStore.set(draft, '');
       ifs.clearDraft();
       always.clearDraft();
       advStore.set(neverDraft, '');
+      for (const f of [persona, style, retreat, risk]) advStore.set(f.draft, '');
+      orders.clearDraft();
       await advDraw(wrap, `✓ 已收到第 ${s.day} 天的行動。結算前都可以再改，結果出來這頁會自己更新。`);
     }),
     h('p', { class: 'foot-note' }, `角色代碼 ${advStore.get('code')}（換裝置要用，請抄下來）　`,
@@ -188,7 +209,7 @@ function advIfs(draft, saved, title, hint) {
 function advJoin(wrap, s) {
   const input = (attrs) => h('input', { type: 'text', ...attrs });
   const code = input({ placeholder: 'C-XXXXXXXX' });
-  const join = input({}), name = input({ maxlength: 20 }), look = input({ maxlength: 300 }), motive = input({ maxlength: 300 });
+  const join = input({}), name = input({ maxlength: 20 }), look = input({ maxlength: 300 }), motive = input({ maxlength: 300 }), persona = input({ maxlength: 500, placeholder: '例如：話少、謹慎，欠人情一定還' });
   const focus = input({ maxlength: 300, placeholder: '例如：東西是怎麼固定住的、火、怎麼保護自己' });
   return [
     h('h2', {}, '我已經有角色'),
@@ -205,9 +226,10 @@ function advJoin(wrap, s) {
     advLabel('外貌（選填）', look),
     advLabel('為什麼上路（選填）', motive),
     advLabel('對什麼特別在意（選填）', focus),
+    s.v >= 2 ? advLabel('性格（選填，之後可以改）', persona) : null,
     h('p', { class: 'muted' }, '角色一開始不會任何魔法。第 1 天做了什麼，會決定領悟到的第一個概念。'),
     advForm('建立角色', async () => {
-      const res = await advApi({ op: 'create', join: join.value, name: name.value, look: look.value, motive: motive.value, focus: focus.value });
+      const res = await advApi({ op: 'create', join: join.value, name: name.value, look: look.value, motive: motive.value, focus: focus.value, persona: persona.value });
       advStore.set('code', res.code);
       await advDraw(wrap, `角色建好了。你的代碼是 ${res.code}，請抄下來。`);
     }),
