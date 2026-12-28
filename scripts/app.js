@@ -4,6 +4,7 @@ const fs = require('fs'), path = require('path'), http = require('http');
 const { spawn } = require('child_process');
 const world = require('./lib/world.js');
 const shelve = require('./lib/shelve');
+const worldlog = require('./lib/worldlog');
 
 const dir = process.env.REVIEW_DIR || path.join(world.root, 'review');
 fs.mkdirSync(dir, { recursive: true });
@@ -66,7 +67,7 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (url === '/api/adventure') {
-      adventure().catch(e => ({ ok: false, error: '連不上試算表：' + e.message })).then(r => send(200, 'application/json', JSON.stringify(r)));
+      adventure().catch(e => ({ ok: false, error: '連不上試算表：' + e.message })).then(r => ({ ...r, world: worldlog.read() })).then(r => send(200, 'application/json', JSON.stringify(r)));
       return;
     }
     if (url === '/api/world') return send(200, 'application/json', JSON.stringify(getWorld()));

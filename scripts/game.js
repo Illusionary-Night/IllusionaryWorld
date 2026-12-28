@@ -5,6 +5,7 @@
 //   node scripts/game.js publish <檔案.json>  發布劇情與角色狀態
 // 加 --local 改連本機試玩伺服器（scripts/game-preview.js）。
 const fs = require('fs'), path = require('path');
+const worldlog = require('./lib/worldlog');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2), local = args.includes('--local');
 const [cmd, a, b] = args.filter(x => !x.startsWith('--'));
@@ -31,6 +32,7 @@ async function call(body) {
     console.log(JSON.stringify(res, null, 2));
   } else if (cmd === 'publish' && a) {
     const res = await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'publish' });
+    worldlog.sort();
     console.log(`已發布第 ${res.day} 天`);
   } else console.log('用法：node scripts/game.js pull|wait|roll|publish（說明見檔案開頭）');
 })().catch(e => { console.error(e.message); process.exitCode = 1; });

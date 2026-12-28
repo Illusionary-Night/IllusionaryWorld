@@ -609,6 +609,32 @@ function viewPlay(main) {
       notes ? fold('GM 伏筆（會爆雷）', ...paras(notes)) : null);
   }
 
+  // 世界紀事：可以依天數、地點、角色排
+  let order = 'day';
+  const region = p => (p.match(/灰井驛|鹽倉|三岔集|商隊|小村/) || [p])[0];
+  function chronicle(list) {
+    const node = h('details', { style: 'border:1px solid var(--line); border-radius:12px; padding:12px 18px; margin:14px 0' });
+    const body = h('div');
+    const line = x => h('li', {}, h('b', {}, `第 ${x.day} 天`), `　${x.place}　`, x.what,
+      h('div', { class: 'muted' }, [x.who, x.seen && '旁人看到：' + x.seen].filter(Boolean).join('　')));
+    const draw = () => {
+      const sorted = [...list].sort((a, b) => a.day - b.day);
+      const groups = new Map();
+      for (const x of sorted) {
+        const key = order === 'place' ? region(x.place) : order === 'who' ? x.who : '';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(x);
+      }
+      body.replaceChildren(
+        h('div', { class: 'row' }, ...[['day', '依天數'], ['place', '依地點'], ['who', '依角色']].map(([k, label]) =>
+          h('button', { class: order === k ? 'fill' : 'ghost', onclick: () => { order = k; draw(); } }, label))),
+        ...[...groups].flatMap(([key, items]) => [key ? h('h3', {}, key) : null, h('ul', {}, items.map(line))]).filter(Boolean));
+    };
+    draw();
+    node.append(h('summary', { style: 'cursor:pointer' }, `世界紀事（${list.length} 則，只在本機）`), body);
+    return node;
+  }
+
   async function load() {
     box.replaceChildren(h('h1', {}, '冒險'), h('p', { class: 'muted' }, '讀取中…'));
     let res;
@@ -616,6 +642,7 @@ function viewPlay(main) {
     if (!box.isConnected) return;
     const error = res.error === '不認得的操作' ? 'Google 上的後端還是舊版，請重新貼上 game/Code.gs 並部署新版本。' : res.error;
     box.replaceChildren(h('div', { class: 'row' }, h('h1', { class: 'grow' }, '冒險'), h('button', { class: 'ghost', onclick: load }, '重新整理')),
+      ...(res.world?.length ? [chronicle(res.world)] : []),
       ...(res.ok ? (res.players.length ? res.players.map(card) : [h('p', { class: 'muted' }, '還沒有人建角色。')]) : [h('p', {}, error)]));
   }
   load();
