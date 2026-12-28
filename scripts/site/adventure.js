@@ -1,10 +1,15 @@
 'use strict';
 // 冒險分頁。資料全部在 Google 試算表，網頁只負責顯示和送出（後端見 game/Code.gs）。
 const ADV_FIELDS = [
-  ['goal', '今天想達成什麼', '例如：弄清楚白毛症是怎麼傳的'],
-  ['plan', '打算怎麼做', '寫大意就好，不用很精確'],
-  ['experiment', '想嘗試的新用法（選填）', '例如：把錨點掛在箭上，射中後把自己拉過去'],
+  ['goal', '今天想達成什麼'],
+  ['plan', '打算怎麼做'],
+  ['experiment', '想嘗試的新用法（選填）'],
 ];
+// 還沒有專屬建議時的範例。結算後會換成 state.hints（每次結算由 GM 依角色處境重寫）
+const ADV_DEFAULT = {
+  goal: '先弄清楚這附近有什麼能做的事', plan: '找人聊聊，順手幫點忙換消息。寫大意就好',
+  experiment: '把會的東西換個對象試試看', ifs: [{ cond: '遇到陌生人搭話', then: '先聽對方說完，不急著答應' }],
+};
 const advStore = {
   get: k => { try { return localStorage.getItem('adv:' + k) || ''; } catch { return ''; } },
   set: (k, v) => { try { v ? localStorage.setItem('adv:' + k, v) : localStorage.removeItem('adv:' + k); } catch {} },
@@ -91,15 +96,15 @@ function advMine(wrap, s) {
   const tags = list => list.length ? list.map(x => h('span', { class: 'chip' }, x)) : h('span', { class: 'muted' }, '還沒有');
   const line = (name, ...kids) => h('div', { class: 'adv-line' }, h('span', { class: 'muted' }, name), ...kids.flat());
 
-  const inputs = {};
-  const fields = ADV_FIELDS.map(([k, label, hint]) => {
+  const inputs = {}, hints = st.hints || [], sample = hints[0] || ADV_DEFAULT;
+  const fields = ADV_FIELDS.map(([k, label]) => {
     const draft = `draft:${me.id}:${s.day}:${k}`;
-    const box = h('textarea', { rows: k === 'plan' ? 4 : 2, placeholder: hint, maxlength: 1500, oninput: e => advStore.set(draft, e.target.value) });
+    const box = h('textarea', { rows: k === 'plan' ? 4 : 2, placeholder: sample[k] ? '例如：' + sample[k] : '', maxlength: 1500, oninput: e => advStore.set(draft, e.target.value) });
     box.value = advStore.get(draft) || s.action?.[k] || '';
     inputs[k] = [box, draft];
     return advLabel(label, box);
   });
-  const ifs = advIfs(`draft:${me.id}:${s.day}:ifs`, s.action?.ifs || [], '今天的「如果」（選填，沒發生就略過）');
+  const ifs = advIfs(`draft:${me.id}:${s.day}:ifs`, s.action?.ifs || [], '今天的「如果」（選填，沒發生就略過）', sample.ifs?.[0]);
 
   const kept = me.standing || {}, neverDraft = `draft:${me.id}:standing:never`;
   const never = h('textarea', { rows: 3, maxlength: 1500, placeholder: '例如：不主動招惹怪物；幫人之前先分析', oninput: e => advStore.set(neverDraft, e.target.value) });
@@ -110,6 +115,14 @@ function advMine(wrap, s) {
     for (const [k, [box, draft]] of Object.entries(inputs)) { box.value = s.last[k] || ''; advStore.set(draft, box.value); }
     ifs.fill(s.last.ifs || []);
   } }, '沿用昨天的行動') : null;
+
+  const apply = o => {
+    const typed = Object.values(inputs).some(([box]) => box.value.trim()) || ifs.value().length;
+    if (typed && !confirm('會蓋掉目前填的內容，確定帶入嗎？')) return;
+    for (const [k, [box, draft]] of Object.entries(inputs)) { box.value = o[k] || ''; advStore.set(draft, box.value); }
+    ifs.fill(o.ifs || []);
+  };
+  const ideas = hints.length ? h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？帶入建議：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label))) : null;
 
   return [
     ...advStory(s),
@@ -125,6 +138,7 @@ function advMine(wrap, s) {
     h('h2', {}, `第 ${s.day} 天的行動` + (s.action ? '（已送出，等主持人結算）' : '')),
     h('p', { class: 'muted' }, '寫大意就好，劇情會依你的意圖發展，不一定照字面。吃飯、過夜、包紮這類常識角色會自己處理，不用寫。'),
     h('p', { class: 'muted' }, '一天三個時段（白天兩個、晚上一個），練功、探索、打聽、做工、趕路各佔一個。魔法和武藝都能練。寫超過就照順序做。'),
+    ideas,
     copyLast,
     ...fields,
     ifs.node,
@@ -150,7 +164,7 @@ function advMine(wrap, s) {
 }
 
 // 「如果⋯⋯就⋯⋯」區塊：可自由增減，沒遇到就不會用上
-function advIfs(draft, saved, title) {
+function advIfs(draft, saved, title, hint) {
   let start = saved;
   try { start = JSON.parse(advStore.get(draft)) || saved; } catch {}
   const list = h('div', {}), blocks = () => [...list.children];
@@ -159,8 +173,8 @@ function advIfs(draft, saved, title) {
   const area = (text, hint, max) => { const a = h('textarea', { rows: 2, placeholder: hint, maxlength: max, oninput: keep }); a.value = text || ''; return a; };
   const add = x => {
     const block = h('div', { class: 'adv-if' },
-      advLabel('如果', area(x?.cond, '例如：遇到商隊', 300)),
-      advLabel('就', area(x?.then, '例如：先觀察，看起來沒問題再去問價錢', 500)),
+      advLabel('如果', area(x?.cond, '例如：' + (hint?.cond || '遇到陌生人搭話'), 300)),
+      advLabel('就', area(x?.then, '例如：' + (hint?.then || '先聽對方說完，不急著答應'), 500)),
       h('button', { class: 'ghost', onclick: () => { block.remove(); keep(); } }, '移除'));
     list.append(block);
   };
