@@ -25,7 +25,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -73,7 +73,7 @@ function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true, v: 4, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
+  var db = load(), out = { ok: true, v: 5, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
@@ -144,6 +144,19 @@ function opSubmit(q) {
   }
   save(db, 'a:' + c.id, a);
   return { ok: true, day: a.day };
+}
+
+// 玩家刪掉自己的一條個人檔案詞條（只能刪不能加）。記在角色上而不是 state 裡，結算才不會蓋掉。
+// 記下刪除時走到第幾天，之後又演出夠多次才會重新出現。
+function opForget(q) {
+  var db = load(), c = player(db, q.code), name = text(q.name, 40);
+  var hit = (c.state.profile || []).filter(function (x) { return x.name === name; })[0];
+  if (!hit) throw new Error('沒有這個詞條');
+  if (hit.cat === '名聲') throw new Error('名聲是別人的看法，不能刪');
+  c.forgot = c.forgot || {};
+  c.forgot[name] = storyOf(db, c.id).length;
+  save(db, 'c:' + c.id, c);
+  return { ok: true };
 }
 
 // 取出待結算的行動，附上該角色的資料與過去劇情

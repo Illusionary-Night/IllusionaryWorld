@@ -219,5 +219,6 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv .adv-group p:last-child { border-bottom:0; }
 .adv-fold .adv-turn { background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:4px 0 10px; }
 
+.adv .adv-drop { margin-left:10px; padding:0 8px; font-size:12px; }
 .adv-fold.adv-fresh { border-color:var(--mint); }
 .adv-fold.adv-fresh > summary small { color:var(--mint); }

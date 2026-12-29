@@ -185,6 +185,29 @@ function advTrail(trail, day) {
       x.place ? x.place + (x.place === trail.here ? '（你現在也在這裡）' : '') : h('span', { class: 'muted' }, `還沒走到這一天（走到第 ${x.reached} 天）`)))));
 }
 
+// 個人檔案：從實際演出整理的詞條。刪掉之後，要在那一天以後又演出 3 次才會回來
+function advProfile(wrap, me, st, canForget) {
+  const shown = (st.profile || []).map(x => ({ ...x, days: x.days.filter(d => d > (me.forgot?.[x.name] || 0)) })).filter(x => x.days.length >= 3);
+  if (!st.profile?.length) return null;
+  const drop = x => {
+    let armed = false;
+    const b = h('button', { class: 'adv-drop', onclick: async () => {
+      if (!armed) { armed = true; b.textContent = '確定刪除'; return; }
+      b.disabled = true;
+      try { await advApi({ op: 'forget', code: advStore.get('code'), name: x.name }); advDraw(wrap, `已刪掉「${x.name}」。`); }
+      catch (e) { b.disabled = false; b.textContent = e.message; }
+    } }, '刪除');
+    return b;
+  };
+  return advFold('profile', '個人檔案', `${shown.length} 條`,
+    h('p', { class: 'muted' }, '從角色實際做過的事整理出來的，你沒寫到的地方會照這些反應。性格和習慣可以刪，之後又一直這樣做會再出現。'),
+    ['性格', '習慣', '名聲'].map(cat => {
+      const list = shown.filter(x => x.cat === cat);
+      return list.length ? h('section', { class: 'adv-group' }, h('h4', {}, cat), list.map(x => h('p', {}, h('b', {}, x.name), '　' + x.desc,
+        h('span', { class: 'muted' }, `　第 ${x.days.join('、')} 天`), canForget && cat !== '名聲' ? drop(x) : null))) : null;
+    }));
+}
+
 // 認識的人和答應過的事，由主持人結算時整理
 function advBonds(st, day) {
   const people = st.people || [], promises = st.promises || [];
@@ -358,6 +381,7 @@ function advMine(wrap, s) {
       : h('span', { class: 'muted' }, '還沒有')),
     st.observe.length ? h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '觀察中'), st.observe.map(x =>
       advTip(`${x.concept} ${x.count}/3`, x.desc || '反覆觀察同一種現象。', h('span', { class: 'adv-trait' }, `再觀察 ${3 - x.count} 次可以得到這個概念。`)))) : null,
+    advProfile(wrap, me, st, s.v >= 5),
     advEchoes(me.id, st.echoes),
     advTrail(st.trail, s.day),
     advNotes(st.note),
