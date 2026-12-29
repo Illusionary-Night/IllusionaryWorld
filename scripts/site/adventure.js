@@ -189,6 +189,17 @@ function advTrail(trail, day) {
 }
 
 // 個人檔案：從實際演出整理的詞條。刪掉之後，要在那一天以後又演出 3 次才會回來
+// 方子：做過的手藝（state.recipes）
+function advRecipes(list) {
+  if (!list?.length) return null;
+  return advFold('recipes', '方子', list.length + ' 張',
+    list.map(x => h('section', { class: 'adv-group' },
+      h('p', {}, h('b', {}, x.name), h('span', { class: 'muted' }, '　' + x.level)),
+      h('p', {}, x.how),
+      x.mat ? h('p', { class: 'muted' }, '材料：' + x.mat) : null,
+      x.trait ? h('p', { class: 'muted' }, '特點：' + x.trait) : null)));
+}
+
 // 詞彙本：聽過的外族詞。猜測只存在這個瀏覽器，意思要在遊戲裡用對了才確認（state.words[].meaning）
 function advWords(id, words) {
   if (!words?.length) return null;
@@ -489,6 +500,7 @@ function advMine(wrap, s) {
     advEchoes(me.id, st.echoes),
     advTrail(st.trail, s.day),
     advWords(me.id, st.words),
+    advRecipes(st.recipes),
     advNotes(st.note),
     advBonds(st, s.day),
     st.ask?.length ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.map(x => h('li', {}, x)))) : null,
