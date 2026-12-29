@@ -329,21 +329,19 @@ async function advShrink(file) {
   throw new Error('這張圖縮不下來，請換一張');
 }
 
-// 外貌圖只給主持人看，畫面上不顯示
-function advPortrait() {
-  const note = h('p', { class: 'muted' }, '只給主持人看，用來掌握角色長相。');
-  const pick = h('input', { type: 'file', accept: 'image/*', onchange: async () => {
+// 外貌圖只給主持人看。頁尾一個小連結，不佔版面
+function advPortrait(at) {
+  const note = h('span', { class: 'muted' });
+  const pick = h('input', { type: 'file', accept: 'image/*', hidden: '', onchange: async () => {
     if (!pick.files[0]) return;
-    pick.disabled = true;
-    note.textContent = '上傳中…';
+    note.textContent = '　上傳中…';
     try {
       await advApi({ op: 'portrait', code: advStore.get('code'), data: await advShrink(pick.files[0]) });
-      note.textContent = '✓ 上傳好了。';
-    } catch (e) { note.textContent = e.message; }
-    pick.disabled = false;
+      note.textContent = '　✓ 圖片上傳好了（只有主持人看得到）';
+    } catch (e) { note.textContent = '　' + e.message; }
     pick.value = '';
   } });
-  return h('div', {}, advLabel('角色圖片（選填）', pick), note);
+  return [h('a', { class: 'more', onclick: () => pick.click() }, at ? '換角色圖片' : '傳角色圖片'), pick, note];
 }
 
 function advMine(wrap, s) {
@@ -471,7 +469,6 @@ function advMine(wrap, s) {
     ...advStory(s),
     advAsk(wrap, s),
     h('h2', {}, me.name),
-    s.v >= 7 && !s.portraitAt ? advPortrait() : null, // 傳過就不再顯示
     line('狀態', h('b', {}, st.health)),
     line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 5 - st.mana)))),
     line('體力', h('b', {}, '●'.repeat(Math.max(0, st.stamina ?? 5)) + '○'.repeat(Math.max(0, 5 - (st.stamina ?? 5))))),
@@ -535,7 +532,8 @@ function advMine(wrap, s) {
       await advDraw(wrap, `✓ 已收到第 ${s.day} 天的行動。結算前都可以再改，結果出來這頁會自己更新。`);
     }),
     h('p', { class: 'foot-note' }, `角色代碼 ${advStore.get('code')}（換裝置要用，請抄下來）　`,
-      h('a', { class: 'more', onclick: () => { advStore.set('code', ''); advDraw(wrap); } }, '換角色')),
+      h('a', { class: 'more', onclick: () => { advStore.set('code', ''); advDraw(wrap); } }, '換角色'),
+      s.v >= 7 ? ['　', ...advPortrait(s.portraitAt)] : null),
   ].filter(Boolean);
 }
 
