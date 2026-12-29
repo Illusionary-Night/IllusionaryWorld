@@ -330,8 +330,8 @@ async function advShrink(file) {
 }
 
 // 外貌圖只給主持人看，畫面上不顯示
-function advPortrait(at) {
-  const note = h('p', { class: 'muted' }, at ? '已上傳。再選一張會換掉。' : '只給主持人看，用來掌握角色長相。');
+function advPortrait() {
+  const note = h('p', { class: 'muted' }, '只給主持人看，用來掌握角色長相。');
   const pick = h('input', { type: 'file', accept: 'image/*', onchange: async () => {
     if (!pick.files[0]) return;
     pick.disabled = true;
@@ -471,7 +471,7 @@ function advMine(wrap, s) {
     ...advStory(s),
     advAsk(wrap, s),
     h('h2', {}, me.name),
-    s.v >= 7 ? advPortrait(s.portraitAt) : null,
+    s.v >= 7 && !s.portraitAt ? advPortrait() : null, // 傳過就不再顯示
     line('狀態', h('b', {}, st.health)),
     line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 5 - st.mana)))),
     line('體力', h('b', {}, '●'.repeat(Math.max(0, st.stamina ?? 5)) + '○'.repeat(Math.max(0, 5 - (st.stamina ?? 5))))),
