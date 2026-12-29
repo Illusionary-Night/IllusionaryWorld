@@ -252,7 +252,14 @@ const advLabel = (text, control) => h('label', { class: 'adv-field' }, h('span',
 // 問主持人：和每天的行動分開送，不推進劇情
 function advAsk(wrap, s) {
   if (s.v < 6) return null;
-  const asked = [...(s.questions || [])].reverse(), draft = 'ask:' + s.me.id;
+  const draft = 'ask:' + s.me.id;
+  // 回覆過的問答，從看到回覆起三天後不再顯示
+  const asked = [...(s.questions || [])].reverse().filter(x => {
+    if (!x.answer) return true;
+    const key = `ask-seen:${s.me.id}:${x.n}:${x.at}`;
+    if (!advStore.get(key)) advStore.set(key, String(Date.now()));
+    return Date.now() - Number(advStore.get(key)) < 3 * 86400000;
+  });
   const box = h('textarea', { rows: 2, maxlength: 500, 'aria-label': '想問主持人的事', placeholder: '例如：這招現在耗多少魔力？我的角色知道那件事嗎？', oninput: e => advStore.set(draft, e.target.value) });
   box.value = advStore.get(draft) || '';
   const note = h('p', { class: 'adv-note', hidden: '' });
