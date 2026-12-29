@@ -381,9 +381,8 @@ function advMine(wrap, s) {
     // 收起來的欄位不帶入，免得送出看不到的內容
     const skip = k => blocks[k]?.hidden;
     for (const [k, [box, draft]] of Object.entries(inputs)) if (!skip(k)) { box.value = o[k] || ''; advStore.set(draft, box.value); }
-    if (!skip('ifs')) ifs.fill(o.ifs || []);
   };
-  const ideas = h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？整組帶入：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label)));
+  const ideas = h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？帶入大方向（「如果」自己決定）：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label)));
 
   // 欄位設定與加開欄位。舊版後端收不下，v 不到 3 就不顯示
   const custom = s.v >= 3, shownKey = `fields:${me.id}`;
@@ -494,6 +493,7 @@ function advMine(wrap, s) {
     advBonds(st, s.day),
     st.ask?.length ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.map(x => h('li', {}, x)))) : null,
     h('h2', {}, `第 ${s.day} 天的行動` + (s.action ? '（已送出，等主持人結算）' : '')),
+    h('p', {}, h('b', {}, '懶得寫？只填「今天想達成什麼」就能送出'), '，怎麼做由角色照性格和固定準則決定。'),
     h('p', { class: 'muted' }, '寫大意就好，劇情會依你的意圖發展，不一定照字面。吃飯、過夜、包紮這類常識角色會自己處理，不用寫。'),
     h('p', { class: 'muted' }, '一天三個時段（白天兩個、晚上一個），練功、探索、打聽、做工、趕路各佔一個。魔法和武藝都能練。寫超過就照順序做。'),
     tip,
