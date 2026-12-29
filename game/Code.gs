@@ -25,7 +25,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, answer: opAnswer, novel: opNovel, read: opRead };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -73,10 +73,11 @@ function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true, v: 6, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
+  var db = load(), out = { ok: true, v: 7, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
+    out.portraitAt = portraitAt(db, c.id);
     out.questions = questions(db, c.id);
     out.novels = db['N:' + c.id] ? db['N:' + c.id].value : [];
     out.story = storyOf(db, c.id);
@@ -170,7 +171,7 @@ function opPull(q) {
     ok: true,
     questions: unanswered(db),
     waiting: list(db, 'c:').map(function (c) {
-      return { player: forGm(c), action: pending(db, c.id), story: storyOf(db, c.id) };
+      return { player: forGm(c), action: pending(db, c.id), story: storyOf(db, c.id), portraitAt: portraitAt(db, c.id) };
     }).filter(function (x) { return x.action; })
   };
 }
@@ -253,6 +254,21 @@ function opRead(q) {
   var sections = [];
   for (var i = 0; i < meta.count; i++) sections.push(db['n:' + c.id + ':' + chapter + ':' + ('0' + i).slice(-2)].value);
   return { ok: true, sections: sections };
+}
+
+// 角色外貌圖：只給主持人看。瀏覽器先縮成小圖再傳，一格試算表放得下
+function portraitAt(db, id) { return db['p:' + id] ? db['p:' + id].value.at : 0; }
+function opPortrait(q) {
+  var db = load(), c = player(db, q.code), data = String(q.data || '');
+  if (data.length > 45000 || !/^[A-Za-z0-9+\/]+=*$/.test(data)) throw new Error('圖片太大或格式不對');
+  save(db, 'p:' + c.id, { data: data, at: Date.now() });
+  return { ok: true };
+}
+function opPortraitGet(q) {
+  admin(q);
+  var db = load(), hit = db['p:' + text(q.id, 10)];
+  if (!hit) throw new Error('這個角色沒有上傳圖片');
+  return { ok: true, data: hit.value.data, at: hit.value.at };
 }
 
 // 不等行動就補角色狀態裡的欄位（人物、約定、提醒等）：{ id, patch }

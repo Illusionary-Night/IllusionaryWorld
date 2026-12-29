@@ -6,6 +6,7 @@
 //   node scripts/game.js patch <檔案.json>    不等行動，只補角色狀態的欄位 { id, patch }
 //   node scripts/game.js answer <檔案.json>  回覆玩家的提問 { id, n, answer }
 //   node scripts/game.js novel <角色id> <章> <檔案.md>  上傳章節小說（第一行 # 標題，每節 ## 開頭）
+//   node scripts/game.js portrait <角色id>    把玩家上傳的角色圖存到 game/結算/外貌/
 //   node scripts/game.js trail                更新「旅人足跡」（publish 後會自動做）
 // 加 --local 改連本機試玩伺服器（scripts/game-preview.js）。
 const fs = require('fs'), path = require('path');
@@ -77,6 +78,13 @@ async function call(body) {
     const sections = parts.map(p => ({ title: p.split('\n')[0].replace(/^## /, ''), text: p.split('\n').slice(1).join('\n').trim() }));
     const res = await call({ op: 'novel', id: a, chapter: Number(b), title: head.split('\n')[0].replace(/^# /, ''), sections });
     console.log(`已上傳 ${res.count} 節`);
+  } else if (cmd === 'portrait' && a) {
+    if (!/^p\d+$/.test(a)) throw new Error('角色 id 像 p01');
+    const res = await call({ op: 'portraitGet', id: a });
+    const file = path.join(root, 'game/結算/外貌', a + '.jpg');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Buffer.from(res.data, 'base64'));
+    console.log(file);
   } else if (cmd === 'echoes') {
     await syncEchoes();
   } else if (cmd === 'trail') {

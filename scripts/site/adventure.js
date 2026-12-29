@@ -311,6 +311,41 @@ function advStory(s) {
   ];
 }
 
+// 圖片縮成 JPEG 的 base64。從大到小試，直到後端放得下
+async function advShrink(file) {
+  const img = await createImageBitmap(file).catch(() => { throw new Error('讀不了這張圖，請換 JPG 或 PNG'); });
+  for (const [size, quality] of [[512, .85], [448, .75], [384, .7], [320, .6], [256, .5]]) {
+    const k = Math.min(1, size / Math.max(img.width, img.height));
+    const canvas = h('canvas', {});
+    canvas.width = Math.max(1, Math.round(img.width * k));
+    canvas.height = Math.max(1, Math.round(img.height * k));
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff'; // 透明背景轉 JPEG 會變黑
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL('image/jpeg', quality).split(',')[1];
+    if (data.length <= 45000) return data;
+  }
+  throw new Error('這張圖縮不下來，請換一張');
+}
+
+// 外貌圖只給主持人看，畫面上不顯示
+function advPortrait(at) {
+  const note = h('p', { class: 'muted' }, at ? '已上傳。再選一張會換掉。' : '只給主持人看，用來掌握角色長相。');
+  const pick = h('input', { type: 'file', accept: 'image/*', onchange: async () => {
+    if (!pick.files[0]) return;
+    pick.disabled = true;
+    note.textContent = '上傳中…';
+    try {
+      await advApi({ op: 'portrait', code: advStore.get('code'), data: await advShrink(pick.files[0]) });
+      note.textContent = '✓ 上傳好了。';
+    } catch (e) { note.textContent = e.message; }
+    pick.disabled = false;
+    pick.value = '';
+  } });
+  return h('div', {}, advLabel('角色圖片（選填）', pick), note);
+}
+
 function advMine(wrap, s) {
   const me = s.me, st = me.state;
   const tags = list => list.length ? list.map(x => h('span', { class: 'chip' }, x)) : h('span', { class: 'muted' }, '還沒有');
@@ -436,6 +471,7 @@ function advMine(wrap, s) {
     ...advStory(s),
     advAsk(wrap, s),
     h('h2', {}, me.name),
+    s.v >= 7 ? advPortrait(s.portraitAt) : null,
     line('狀態', h('b', {}, st.health)),
     line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 5 - st.mana)))),
     line('體力', h('b', {}, '●'.repeat(Math.max(0, st.stamina ?? 5)) + '○'.repeat(Math.max(0, 5 - (st.stamina ?? 5))))),
@@ -529,6 +565,7 @@ function advJoin(wrap, s) {
   const input = (attrs) => h('input', { type: 'text', ...attrs });
   const code = input({ placeholder: 'C-XXXXXXXX' });
   const join = input({}), name = input({ maxlength: 20 }), look = input({ maxlength: 300 }), motive = input({ maxlength: 300 }), persona = input({ maxlength: 500, placeholder: '例如：話少、謹慎，欠人情一定還' });
+  const picture = h('input', { type: 'file', accept: 'image/*' });
   const focus = input({ maxlength: 300, placeholder: '例如：東西是怎麼固定住的、火、怎麼保護自己' });
   return [
     h('h2', {}, '我已經有角色'),
@@ -543,6 +580,8 @@ function advJoin(wrap, s) {
     advLabel('加入通關語（問主持人）', join),
     advLabel('名字', name),
     advLabel('外貌（選填）', look),
+    s.v >= 7 ? advLabel('角色圖片（選填）', picture) : null,
+    s.v >= 7 ? h('p', { class: 'muted' }, '圖片只給主持人看，畫面上不顯示。') : null,
     advLabel('為什麼上路（選填）', motive),
     advLabel('對什麼特別在意（選填）', focus),
     s.v >= 2 ? advLabel('性格（選填，之後可以改）', persona) : null,
@@ -550,7 +589,11 @@ function advJoin(wrap, s) {
     advForm('建立角色', async () => {
       const res = await advApi({ op: 'create', join: join.value, name: name.value, look: look.value, motive: motive.value, focus: focus.value, persona: persona.value });
       advStore.set('code', res.code);
-      await advDraw(wrap, `角色建好了。你的代碼是 ${res.code}，請抄下來。`);
+      // 圖片傳失敗不影響建角色，之後可以在角色頁補傳
+      let failed = '';
+      if (picture.files[0]) try { await advApi({ op: 'portrait', code: res.code, data: await advShrink(picture.files[0]) }); }
+      catch (e) { failed = `圖片沒傳成功（${e.message}），可以在下面補傳。`; }
+      await advDraw(wrap, `角色建好了。你的代碼是 ${res.code}，請抄下來。${failed}`);
     }),
   ].filter(Boolean);
 }
