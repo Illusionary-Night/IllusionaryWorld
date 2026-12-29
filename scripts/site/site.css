@@ -82,3 +82,8 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv-fold.adv-fresh > summary small { color:var(--mint); }
 .adv .adv-word { display:grid; grid-template-columns:5em 1fr; gap:2px 10px; align-items:center; margin:8px 0; }
 .adv .adv-word p { grid-column:2; margin:0; font-size:12px; }
+.adv-qa { border-top:1px solid var(--line); margin-top:8px; }
+.adv-qa p { margin:6px 0; white-space:pre-wrap; }
+.adv-novel { line-height:1.9; }
+.adv-novel h3 { margin:22px 0 6px; }
+.adv-novel p { text-indent:2em; margin:0 0 8px; }

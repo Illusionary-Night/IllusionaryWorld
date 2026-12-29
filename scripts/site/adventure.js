@@ -110,8 +110,10 @@ async function advDraw(wrap, notice) {
     notice || bad ? h('p', { class: 'adv-note' }, notice || bad) : null,
     ...(s.me ? advMine(wrap, s) : advJoin(wrap, s)),
   ].filter(Boolean));
-  if (s.me && s.action) advWatch(wrap, s);
+  if (s.me && (s.action || advOpenQuestions(s))) advWatch(wrap, s);
 }
+
+const advOpenQuestions = s => (s.questions || []).filter(x => !x.answer).length;
 
 // 等結算時每 20 秒看一次，劇情出來才重畫，不打斷正在打的字
 function advWatch(wrap, s) {
@@ -122,6 +124,7 @@ function advWatch(wrap, s) {
     if (!wrap.isConnected) return;
     if (now?.gm) wrap.querySelector('.adv-gm')?.replaceWith(advStatus({ ...s, gm: now.gm }));
     if (now?.story && now.story.length > s.story.length) advDraw(wrap, `第 ${s.day} 天的結果出來了。`);
+    else if (now && advOpenQuestions(now) < advOpenQuestions(s)) advDraw(wrap, '主持人回覆了你的問題。');
     else advWatch(wrap, s);
   }, 20000);
 }
@@ -246,6 +249,47 @@ function advForm(button, send) {
 }
 const advLabel = (text, control) => h('label', { class: 'adv-field' }, h('span', {}, text), control);
 
+// 問主持人：和每天的行動分開送，不推進劇情
+function advAsk(wrap, s) {
+  if (s.v < 6) return null;
+  const asked = [...(s.questions || [])].reverse(), draft = 'ask:' + s.me.id;
+  const box = h('textarea', { rows: 2, maxlength: 500, 'aria-label': '想問主持人的事', placeholder: '例如：這招現在耗多少魔力？我的角色知道那件事嗎？', oninput: e => advStore.set(draft, e.target.value) });
+  box.value = advStore.get(draft) || '';
+  const note = h('p', { class: 'adv-note', hidden: '' });
+  const send = h('button', { type: 'button', onclick: async () => {
+    if (!box.value.trim()) return;
+    send.disabled = true;
+    try {
+      await advApi({ op: 'ask', code: advStore.get('code'), question: box.value });
+      advStore.set(draft, '');
+      advStore.set('fold:ask', '1');
+      advDraw(wrap, '問題送出了，主持人看到就回。');
+    } catch (e) { send.disabled = false; note.hidden = false; note.textContent = e.message; }
+  } }, '送出問題');
+  const waiting = asked.filter(x => !x.answer).length;
+  const fold = advFold('ask', '問主持人', waiting ? `${waiting} 則等回覆` : asked.length ? `${asked.length} 則` : '不推進劇情',
+    h('p', { class: 'muted' }, '規則、招式、角色知道什麼，都可以在這裡問。不佔天數，也不影響今天的行動。'),
+    box, send, note,
+    asked.map(x => h('div', { class: 'adv-qa' }, h('p', {}, h('b', {}, '問　'), x.text), h('p', { class: x.answer ? '' : 'muted' }, h('b', {}, '答　'), x.answer || '等主持人回覆'))));
+  return fold;
+}
+
+// 章節小說：點開才讀內容
+function advNovels(novels) {
+  return (novels || []).map(n => {
+    const body = h('div', { class: 'adv-fold-body adv-novel' }, h('p', { class: 'muted' }, '讀取中…'));
+    let loaded = false;
+    return h('details', { class: 'adv-fold', ontoggle: async e => {
+      if (!e.target.open || loaded) return;
+      loaded = true;
+      try {
+        const r = await advApi({ op: 'read', code: advStore.get('code'), chapter: n.chapter });
+        body.replaceChildren(...r.sections.flatMap(x => [h('h3', {}, x.title), ...x.text.split('\n').filter(t => t.trim() && t !== '---').map(t => h('p', {}, t))]));
+      } catch (err) { loaded = false; body.replaceChildren(h('p', { class: 'muted' }, err.message + '（收起再點開可重試）')); }
+    } }, h('summary', {}, '章節小說', h('small', {}, n.title)), body);
+  });
+}
+
 function advStory(s) {
   const paras = t => (t || '').split('\n').filter(x => x.trim()).map(x => h('p', {}, x));
   const entry = x => h('div', { class: 'adv-turn' }, h('h3', {}, `第 ${x.day} 天・${x.title}`), paras(x.text),
@@ -253,6 +297,7 @@ function advStory(s) {
   const story = [...s.story].reverse();
   return [
     h('h2', {}, '目前劇情'),
+    ...advNovels(s.novels),
     // 只攤開最新一天，之前的收在上面這一列
     story.length > 1 ? advFold('history', `之前的劇情`, `${story.length - 1} 天`, story.slice(1).map(entry)) : null,
     story.length ? entry(story[0]) : h('p', { class: 'muted' }, '你在荒漠邊緣的商隊營地：幾頂帳篷、一口深井，再過去就是半沙半土的地面。故事從你的第一個行動開始。'),
@@ -374,6 +419,7 @@ function advMine(wrap, s) {
 
   if (st.health === '死亡') return [
     ...advStory(s),
+    advAsk(wrap, s),
     h('h2', {}, me.name),
     h('p', {}, '這個角色的故事到這裡結束了。'),
     h('button', { onclick: () => { advStore.set('code', ''); advDraw(wrap); } }, '建立新角色'),
@@ -381,6 +427,7 @@ function advMine(wrap, s) {
 
   return [
     ...advStory(s),
+    advAsk(wrap, s),
     h('h2', {}, me.name),
     line('狀態', h('b', {}, st.health)),
     line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 5 - st.mana)))),

@@ -4,6 +4,8 @@
 //   node scripts/game.js roll [人] [加值]     擲 2d6
 //   node scripts/game.js publish <檔案.json>  發布劇情與角色狀態
 //   node scripts/game.js patch <檔案.json>    不等行動，只補角色狀態的欄位 { id, patch }
+//   node scripts/game.js answer <檔案.json>  回覆玩家的提問 { id, n, answer }
+//   node scripts/game.js novel <角色id> <章> <檔案.md>  上傳章節小說（第一行 # 標題，每節 ## 開頭）
 //   node scripts/game.js trail                更新「旅人足跡」（publish 後會自動做）
 // 加 --local 改連本機試玩伺服器（scripts/game-preview.js）。
 const fs = require('fs'), path = require('path');
@@ -12,7 +14,7 @@ const actionlog = require('./lib/actionlog');
 const trail = require('./lib/trail');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2), local = args.includes('--local');
-const [cmd, a, b] = args.filter(x => !x.startsWith('--'));
+const [cmd, a, b, c] = args.filter(x => !x.startsWith('--'));
 const read = p => { try { return fs.readFileSync(path.join(root, p), 'utf8').trim(); } catch { return ''; } };
 
 // 依世界紀事的跨線紀錄，更新各角色的「迴響」
@@ -56,7 +58,7 @@ async function call(body) {
     console.log(JSON.stringify(res, null, 2));
   } else if (cmd === 'wait') {
     let res;
-    while (!(res = await call({ op: 'pull' }).catch(e => { console.error(e.message); return null; }))?.waiting.length) await new Promise(r => setTimeout(r, 15000));
+    while (!(res = await call({ op: 'pull' }).catch(e => { console.error(e.message); return null; }))?.waiting.length && !res?.questions?.length) await new Promise(r => setTimeout(r, 15000));
     if (!local) actionlog.save(res.waiting);
     console.log(JSON.stringify(res, null, 2));
   } else if (cmd === 'publish' && a) {
@@ -67,6 +69,14 @@ async function call(body) {
     console.log(`已發布第 ${res.day} 天`);
     await syncEchoes();
     if (!local) await syncTrail();
+  } else if (cmd === 'answer' && a) {
+    await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'answer' });
+    console.log('已回覆');
+  } else if (cmd === 'novel' && a && b && c) {
+    const [head, ...parts] = fs.readFileSync(c, 'utf8').replace(/\r\n/g, '\n').split(/\n(?=## )/);
+    const sections = parts.map(p => ({ title: p.split('\n')[0].replace(/^## /, ''), text: p.split('\n').slice(1).join('\n').trim() }));
+    const res = await call({ op: 'novel', id: a, chapter: Number(b), title: head.split('\n')[0].replace(/^# /, ''), sections });
+    console.log(`已上傳 ${res.count} 節`);
   } else if (cmd === 'echoes') {
     await syncEchoes();
   } else if (cmd === 'trail') {
@@ -74,5 +84,5 @@ async function call(body) {
   } else if (cmd === 'patch' && a) {
     await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'patch' });
     console.log('已更新角色狀態');
-  } else console.log('用法：node scripts/game.js pull|wait|roll|publish|patch|echoes（說明見檔案開頭）');
+  } else console.log('用法：node scripts/game.js pull|wait|roll|publish|patch|answer|novel|echoes（說明見檔案開頭）');
 })().catch(e => { console.error(e.message); process.exitCode = 1; });

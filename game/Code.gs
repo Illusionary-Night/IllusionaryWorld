@@ -25,7 +25,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, answer: opAnswer, novel: opNovel, read: opRead };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -73,10 +73,12 @@ function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true, v: 5, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
+  var db = load(), out = { ok: true, v: 6, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
+    out.questions = questions(db, c.id);
+    out.novels = db['N:' + c.id] ? db['N:' + c.id].value : [];
     out.story = storyOf(db, c.id);
     out.day = out.story.length + 1;
     out.action = pending(db, c.id);
@@ -89,7 +91,7 @@ function opState(q) {
 // 主持人多久沒來看、最久的行動等了多久（秒）。網頁靠這兩個數字判斷主持人是不是睡著了
 function gmStatus(db) {
   var seen = Number(PropertiesService.getScriptProperties().getProperty('GM_SEEN')) || 0, now = Date.now();
-  var at = list(db, 'a:').filter(function (a) { return !a.resolved && a.at; }).map(function (a) { return a.at; });
+  var at = list(db, 'a:').filter(function (a) { return !a.resolved && a.at; }).concat(unanswered(db)).map(function (a) { return a.at; });
   return {
     idle: seen ? Math.round((now - seen) / 1000) : null,
     waiting: at.length ? Math.round((now - Math.min.apply(null, at)) / 1000) : 0
@@ -166,6 +168,7 @@ function opPull(q) {
   var db = load();
   return {
     ok: true,
+    questions: unanswered(db),
     waiting: list(db, 'c:').map(function (c) {
       return { player: forGm(c), action: pending(db, c.id), story: storyOf(db, c.id) };
     }).filter(function (x) { return x.action; })
@@ -198,6 +201,58 @@ function opPublish(q) {
   save(db, 'a:' + id, a);
   notify('「' + c.value.name + '」第 ' + a.day + ' 天的結果出來了。', c.value.discord);
   return { ok: true, day: a.day };
+}
+
+// 玩家向主持人提問：不推進劇情、不佔天數。每個角色一格，只留最近 15 則
+function questions(db, id) { return db['q:' + id] ? db['q:' + id].value : []; }
+function unanswered(db) {
+  return list(db, 'c:').reduce(function (all, c) {
+    return all.concat(questions(db, c.id).filter(function (x) { return !x.answer; })
+      .map(function (x) { return { id: c.id, name: c.name, n: x.n, day: x.day, text: x.text, at: x.at }; }));
+  }, []);
+}
+function opAsk(q) {
+  var db = load(), c = player(db, q.code), asked = questions(db, c.id), words = text(q.question, 500);
+  if (!words) throw new Error('先寫下想問什麼');
+  if (asked.filter(function (x) { return !x.answer; }).length >= 3) throw new Error('還有三個問題沒回答，等主持人回了再問');
+  var n = asked.length ? asked[asked.length - 1].n + 1 : 1;
+  asked = asked.concat({ n: n, day: storyOf(db, c.id).length, at: Date.now(), text: words, answer: '' }).slice(-15);
+  save(db, 'q:' + c.id, asked);
+  return { ok: true, n: n };
+}
+// { id, n, answer }
+function opAnswer(q) {
+  admin(q);
+  var db = load(), id = text(q.id, 10), c = db['c:' + id], asked = c ? questions(db, id) : [];
+  var hit = asked.filter(function (x) { return x.n === q.n; })[0];
+  if (!hit) throw new Error('沒有這個問題');
+  if (!text(q.answer, 1)) throw new Error('沒有回答內容');
+  hit.answer = text(q.answer, 1500);
+  save(db, 'q:' + id, asked);
+  notify('「' + c.value.name + '」問主持人的事有回覆了。', c.value.discord);
+  return { ok: true };
+}
+
+// 章節小說：一節一格。{ id, chapter, title, sections: [{ title, text }] }
+function opNovel(q) {
+  admin(q);
+  var db = load(), id = text(q.id, 10), chapter = Number(q.chapter), parts = Array.isArray(q.sections) ? q.sections.slice(0, 60) : [];
+  if (!db['c:' + id]) throw new Error('沒有這個角色：' + id);
+  if (!chapter || !parts.length) throw new Error('缺章節編號或內容');
+  parts.forEach(function (p, i) { save(db, 'n:' + id + ':' + chapter + ':' + ('0' + i).slice(-2), { title: text(p.title, 80), text: text(p.text, 30000) }); });
+  var index = (db['N:' + id] ? db['N:' + id].value : []).filter(function (x) { return x.chapter !== chapter; });
+  index.push({ chapter: chapter, title: text(q.title, 80), count: parts.length });
+  save(db, 'N:' + id, index.sort(function (a, b) { return a.chapter - b.chapter; }));
+  return { ok: true, count: parts.length };
+}
+// 只能讀自己角色的小說
+function opRead(q) {
+  var db = load(), c = player(db, q.code), chapter = Number(q.chapter);
+  var meta = (db['N:' + c.id] ? db['N:' + c.id].value : []).filter(function (x) { return x.chapter === chapter; })[0];
+  if (!meta) throw new Error('這一章還沒寫好');
+  var sections = [];
+  for (var i = 0; i < meta.count; i++) sections.push(db['n:' + c.id + ':' + chapter + ':' + ('0' + i).slice(-2)].value);
+  return { ok: true, sections: sections };
 }
 
 // 不等行動就補角色狀態裡的欄位（人物、約定、提醒等）：{ id, patch }
