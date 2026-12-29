@@ -186,6 +186,24 @@ function advTrail(trail, day) {
 }
 
 // 個人檔案：從實際演出整理的詞條。刪掉之後，要在那一天以後又演出 3 次才會回來
+// 詞彙本：聽過的外族詞。猜測只存在這個瀏覽器，意思要在遊戲裡用對了才確認（state.words[].meaning）
+function advWords(id, words) {
+  if (!words?.length) return null;
+  const row = x => {
+    const key = 'word:' + id + ':' + x.w;
+    let right;
+    if (x.meaning) right = h('span', {}, h('b', {}, x.meaning), h('span', { class: 'muted' }, '　已確認'));
+    else {
+      right = h('input', { type: 'text', maxlength: 40, placeholder: '你猜是什麼意思', 'aria-label': x.w + ' 的意思', oninput: e => advStore.set(key, e.target.value) });
+      right.value = advStore.get(key) || '';
+    }
+    return h('div', { class: 'adv-word' }, h('b', {}, x.w), right, x.heard ? h('p', { class: 'muted' }, x.heard) : null);
+  };
+  return advFold('words', '詞彙本', `${words.filter(x => x.meaning).length} / ${words.length} 已確認`,
+    h('p', { class: 'muted' }, '猜測只存在這台裝置。想知道猜得對不對，就在行動裡用用看。'),
+    words.map(row));
+}
+
 function advProfile(wrap, me, st, canForget) {
   const shown = (st.profile || []).map(x => ({ ...x, days: x.days.filter(d => d > (me.forgot?.[x.name] || 0)) })).filter(x => x.days.length >= 3);
   if (!st.profile?.length) return null;
@@ -384,6 +402,7 @@ function advMine(wrap, s) {
     advProfile(wrap, me, st, s.v >= 5),
     advEchoes(me.id, st.echoes),
     advTrail(st.trail, s.day),
+    advWords(me.id, st.words),
     advNotes(st.note),
     advBonds(st, s.day),
     st.ask?.length ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.map(x => h('li', {}, x)))) : null,
