@@ -177,9 +177,10 @@ function advEchoes(id, echoes) {
 
 // 別人在你接下來這一天走到哪裡（主持人依天數對齊後寫入）
 function advTrail(trail, day) {
-  if (!trail?.others?.length || trail.day !== day) return null;
-  return advFold('trail', '旅人足跡', `第 ${day} 天`,
-    h('p', { class: 'muted' }, `其他人走到第 ${day} 天時在哪裡。想去找誰，寫進行動裡。`),
+  // 剛發布時足跡會晚幾秒才更新，先顯示上一份並標明它是第幾天，不整塊藏掉
+  if (!trail?.others?.length) return null;
+  return advFold('trail', '旅人足跡', `第 ${trail.day} 天${trail.day === day ? '' : '（重新整理可更新）'}`,
+    h('p', { class: 'muted' }, `其他人走到第 ${trail.day} 天時在哪裡。想去找誰，寫進行動裡。`),
     h('section', { class: 'adv-group' }, trail.others.map(x => h('p', {}, h('span', { class: 'muted' }, `${x.name}　`),
       x.place ? x.place + (x.place === trail.here ? '（你現在也在這裡）' : '') : h('span', { class: 'muted' }, `還沒走到這一天（走到第 ${x.reached} 天）`)))));
 }
