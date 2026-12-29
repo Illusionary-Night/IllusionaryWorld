@@ -4,10 +4,12 @@
 //   node scripts/game.js roll [人] [加值]     擲 2d6
 //   node scripts/game.js publish <檔案.json>  發布劇情與角色狀態
 //   node scripts/game.js patch <檔案.json>    不等行動，只補角色狀態的欄位 { id, patch }
+//   node scripts/game.js trail                更新「旅人足跡」（publish 後會自動做）
 // 加 --local 改連本機試玩伺服器（scripts/game-preview.js）。
 const fs = require('fs'), path = require('path');
 const worldlog = require('./lib/worldlog');
 const actionlog = require('./lib/actionlog');
+const trail = require('./lib/trail');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2), local = args.includes('--local');
 const [cmd, a, b] = args.filter(x => !x.startsWith('--'));
@@ -22,6 +24,16 @@ async function syncEchoes() {
     if (JSON.stringify(echoes) === JSON.stringify(player.state.echoes || [])) continue;
     await call({ op: 'patch', id: player.id, patch: { echoes } });
     console.log('迴響更新：' + player.name);
+  }
+}
+
+// 更新各角色的「旅人足跡」
+async function syncTrail() {
+  const { players } = await call({ op: 'overview' });
+  for (const { player, trail: next } of trail.views(players)) {
+    if (JSON.stringify(next) === JSON.stringify(player.state.trail)) continue;
+    await call({ op: 'patch', id: player.id, patch: { trail: next } });
+    console.log('足跡更新：' + player.name);
   }
 }
 
@@ -48,12 +60,17 @@ async function call(body) {
     if (!local) actionlog.save(res.waiting);
     console.log(JSON.stringify(res, null, 2));
   } else if (cmd === 'publish' && a) {
-    const res = await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'publish' });
+    const file = JSON.parse(fs.readFileSync(a, 'utf8'));
+    const res = await call({ ...file, op: 'publish' });
+    if (!local) trail.record(file.id, file.id, res.day, file.place);
     worldlog.sort();
     console.log(`已發布第 ${res.day} 天`);
     await syncEchoes();
+    if (!local) await syncTrail();
   } else if (cmd === 'echoes') {
     await syncEchoes();
+  } else if (cmd === 'trail') {
+    await syncTrail();
   } else if (cmd === 'patch' && a) {
     await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'patch' });
     console.log('已更新角色狀態');

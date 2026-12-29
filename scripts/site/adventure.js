@@ -175,6 +175,15 @@ function advEchoes(id, echoes) {
   return node;
 }
 
+// 別人在你接下來這一天走到哪裡（主持人依天數對齊後寫入）
+function advTrail(trail, day) {
+  if (!trail?.others?.length || trail.day !== day) return null;
+  return advFold('trail', '旅人足跡', `第 ${day} 天`,
+    h('p', { class: 'muted' }, `其他人走到第 ${day} 天時在哪裡。想去找誰，寫進行動裡。`),
+    h('section', { class: 'adv-group' }, trail.others.map(x => h('p', {}, h('span', { class: 'muted' }, `${x.name}　`),
+      x.place ? x.place + (x.place === trail.here ? '（你現在也在這裡）' : '') : h('span', { class: 'muted' }, `還沒走到這一天（走到第 ${x.reached} 天）`)))));
+}
+
 // 認識的人和答應過的事，由主持人結算時整理
 function advBonds(st, day) {
   const people = st.people || [], promises = st.promises || [];
@@ -342,6 +351,7 @@ function advMine(wrap, s) {
     st.observe.length ? h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '觀察中'), st.observe.map(x =>
       advTip(`${x.concept} ${x.count}/3`, x.desc || '反覆觀察同一種現象。', h('span', { class: 'adv-trait' }, `再觀察 ${3 - x.count} 次可以得到這個概念。`)))) : null,
     advEchoes(me.id, st.echoes),
+    advTrail(st.trail, s.day),
     advNotes(st.note),
     advBonds(st, s.day),
     st.ask?.length ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.map(x => h('li', {}, x)))) : null,

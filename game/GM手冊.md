@@ -123,9 +123,14 @@
 
 ## 感悟與觀察的說明
 
-`state.insight`、`state.observe` 每一項都寫 `desc`（一句話：在摸索什麼、成了大概能做什麼，只寫角色知道的）。新概念要在 `scripts/site/adventure.js` 的 `ADV_CONCEPTS` 補說明，或放進 `state.conceptInfo`。
+`state.insight` 每項是 `{name,points,desc}`（需要點數非 3 時加 `need`），`state.observe` 每項是 `{concept,count,desc}`，欄位名寫錯介面會顯示 undefined。兩者都寫 `desc`（一句話：在摸索什麼、成了大概能做什麼，只寫角色知道的）。新概念要在 `scripts/site/adventure.js` 的 `ADV_CONCEPTS` 補說明，或放進 `state.conceptInfo`。
 
 ## 迴響
 
 別人遇到某角色留下的事，不寫進那個角色的劇情；在世界紀事那條加「進入」或「改寫」，發布時會自動更新來源角色的 `state.echoes`（手動：`node scripts/game.js echoes`）。
 紀事的「發生了什麼」會原樣給玩家看，只寫旁人看得到的部分。`state` 整份覆蓋時帶著 echoes。
+
+## 旅人足跡
+
+- 發布的 JSON 加 `place`（這天結束時所在的地點，用名冊的名稱），地點沒變可省略。記在 `game/結算/足跡.json`（不公開），publish 後自動把「各人走到同一天時在哪」寫進角色資料。
+- 玩家去找某人時，照足跡上那一天的地點安排，對方當 NPC 演。
