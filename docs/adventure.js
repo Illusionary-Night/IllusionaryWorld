@@ -223,9 +223,13 @@ function advMine(wrap, s) {
   const line = (name, ...kids) => h('div', { class: 'adv-line' }, h('span', { class: 'muted' }, name), ...kids.flat());
 
   const inputs = {}, hints = st.hints?.length ? st.hints : ADV_IDEAS, sample = st.hints?.[0] || ADV_DEFAULT;
+  // 昨天結算過的那份行動；今天還沒送出時，每一欄都能單獨沿用
+  const last = s.last && !s.action ? s.last : null;
+  const ifsText = list => list.map(x => `如果${x.cond}，${x.then}`).join('\n');
+  const again = (value, fill) => value?.length ? h('button', { class: 'ghost', type: 'button', title: Array.isArray(value) ? ifsText(value) : value, onclick: () => fill(value) }, '沿用昨天') : null;
   // 每一欄各自挑建議：列出有填這一欄的那幾組，點了直接換掉這一欄
-  const picks = (k, fill) => h('div', { class: 'adv-line adv-picks' }, h('span', {}, '建議：'),
-    ...hints.filter(o => o[k]?.length).map(o => h('button', { class: 'ghost', type: 'button', title: k === 'ifs' ? o.ifs.map(x => `如果${x.cond}，${x.then}`).join('\n') : o[k], onclick: () => fill(o[k]) }, o.label)));
+  const picks = (k, fill) => h('div', { class: 'adv-line adv-picks' }, again(last?.[k], fill), h('span', {}, '建議：'),
+    ...hints.filter(o => o[k]?.length).map(o => h('button', { class: 'ghost', type: 'button', title: k === 'ifs' ? ifsText(o.ifs) : o[k], onclick: () => fill(o[k]) }, o.label)));
   const fields = ADV_FIELDS.map(([k, label]) => {
     const draft = `draft:${me.id}:${s.day}:${k}`;
     const box = h('textarea', { rows: k === 'plan' ? 4 : 2, placeholder: sample[k] ? '例如：' + sample[k] : '', maxlength: 1500, oninput: e => advStore.set(draft, e.target.value) });
@@ -240,9 +244,10 @@ function advMine(wrap, s) {
   never.value = advStore.get(neverDraft) || kept.never || '';
   const always = advIfs(`draft:${me.id}:standing:ifs`, kept.ifs || [], '長期的「如果」（選填）');
 
-  const copyLast = s.last && !s.action ? h('button', { class: 'ghost', onclick: () => {
+  const copyLast = last ? h('button', { class: 'ghost', onclick: () => {
     for (const [k, [box, draft]] of Object.entries(inputs)) { box.value = s.last[k] || ''; advStore.set(draft, box.value); }
     ifs.fill(s.last.ifs || []);
+    for (const x of extras) if (x.kind === 'daily') { x.box.value = s.last.extra?.[x.k] || ''; advStore.set(x.draft, x.box.value); }
   } }, '沿用昨天的行動') : null;
 
   const apply = o => {
@@ -262,7 +267,9 @@ function advMine(wrap, s) {
     const draft = kind === 'kept' ? `draft:${me.id}:standing:${k}` : `draft:${me.id}:${s.day}:${k}`;
     const box = h('textarea', { rows: 2, maxlength: 500, placeholder: hint, oninput: e => advStore.set(draft, e.target.value) });
     box.value = advStore.get(draft) || (kind === 'kept' ? kept.notes?.[k] : s.action?.extra?.[k]) || '';
-    return { k, kind, box, draft, node: advLabel(label + (kind === 'kept' ? '（每天沿用）' : ''), box) };
+    const copy = kind === 'daily' ? again(last?.extra?.[k], v => { box.value = v; advStore.set(draft, v); }) : null;
+    const field = advLabel(label + (kind === 'kept' ? '（每天沿用）' : ''), box);
+    return { k, kind, box, draft, node: copy ? h('div', {}, field, h('div', { class: 'adv-line adv-picks' }, copy)) : field };
   });
 
   // 性格與戰鬥準則。舊版後端會丟掉這些欄位，所以 v 不到 2 就不顯示
