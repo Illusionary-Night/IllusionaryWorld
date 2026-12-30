@@ -391,6 +391,9 @@ function advMine(wrap, s) {
   const never = h('textarea', { rows: 3, maxlength: 1500, placeholder: '例如：不主動招惹怪物；幫人之前先分析', oninput: e => advStore.set(neverDraft, e.target.value) });
   never.value = advStore.get(neverDraft) || kept.never || '';
   const always = advIfs(`draft:${me.id}:standing:ifs`, kept.ifs || [], '長期的「如果」（選填）');
+  const dreamDraft = `draft:${me.id}:standing:dream`;
+  const dream = h('textarea', { rows: 2, maxlength: 500, placeholder: '例如：讓新來的人買酒都聽過我的名字', oninput: e => advStore.set(dreamDraft, e.target.value) });
+  dream.value = advStore.get(dreamDraft) || kept.dream || '';
 
   const copyLast = last ? h('button', { class: 'ghost', onclick: () => {
     for (const [k, [box, draft]] of Object.entries(inputs)) { box.value = s.last[k] || ''; advStore.set(draft, box.value); }
@@ -449,6 +452,7 @@ function advMine(wrap, s) {
   });
   const fixedBox = h('div', {}, h('h2', {}, '固定準則'),
     h('p', { class: 'muted' }, '寫一次，每天都生效。要改的話改完跟行動一起送出。'),
+    s.v >= 8 ? [advLabel('夢想（選填）', dream), h('p', { class: 'muted' }, '最後想變成什麼、做成什麼。不影響擲骰，只影響你會遇到什麼；隨時可以改。')] : null,
     advLabel('行動準則與絕對不做的事（GM 一定遵守）', never), addText('never', never, neverDraft),
     always.node, addIf('always', always),
     more ? [persona.node, addText('persona', persona.box, persona.draft)] : null);
@@ -535,6 +539,7 @@ function advMine(wrap, s) {
       for (const [k, [box]] of Object.entries(inputs)) body[k] = box.value;
       body.ifs = ifs.value();
       body.standing = { never: never.value, ifs: always.value() };
+      if (s.v >= 8) body.standing.dream = dream.value;
       if (custom) {
         body.extra = {};
         body.standing.notes = {};
@@ -548,6 +553,7 @@ function advMine(wrap, s) {
       ifs.clearDraft();
       always.clearDraft();
       advStore.set(neverDraft, '');
+      advStore.set(dreamDraft, '');
       for (const f of [persona, style, retreat, risk]) advStore.set(f.draft, '');
       orders.clearDraft();
       for (const x of extras) advStore.set(x.draft, '');

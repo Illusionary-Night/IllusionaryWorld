@@ -2,7 +2,7 @@
 // 所有資料放在「data」工作表，一列一筆：A 欄是鍵，B 欄是 JSON。
 var FIELDS = ['goal', 'plan', 'experiment'];
 var MAX_IFS = 8;
-var MAX_PLAYERS = 8;
+var MAX_PLAYERS = 20;
 // 玩家可自行加開的欄位：只寫今天的、每天沿用的
 var DAILY_EXTRA = ['thought', 'say', 'guess'];
 var KEPT_EXTRA = ['attitude', 'gamble'];
@@ -73,7 +73,7 @@ function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true, v: 7, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
+  var db = load(), out = { ok: true, v: 8, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
@@ -136,6 +136,8 @@ function opSubmit(q) {
     if (q.standing.discord != null) c.discord = /^\d{15,22}$/.test(text(q.standing.discord, 30)) ? text(q.standing.discord, 30) : '';
     var s = q.standing, old = c.standing || {}, k = s.combat || old.combat || {};
     c.standing = {
+      // 夢想：可改可清空；舊版網頁沒送就保留原本的
+      dream: text(s.dream == null ? old.dream : s.dream, 500),
       persona: text(s.persona == null ? old.persona : s.persona, 500), never: text(s.never, 1500), ifs: cleanIfs(s.ifs),
       combat: { style: text(k.style, 500), ifs: cleanIfs(k.ifs), retreat: text(k.retreat, 500), risk: text(k.risk, 500) },
       notes: {},
