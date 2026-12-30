@@ -77,6 +77,9 @@ async function call(body) {
     console.log(JSON.stringify(res, null, 2));
   } else if (cmd === 'publish' && a) {
     const file = JSON.parse(fs.readFileSync(a, 'utf8'));
+    // 劇情太短先擋下來（玩家反映過）；確定要短就加 --short
+    const length = (file.text || '').replace(/\s/g, '').length;
+    if (length < 500 && !args.includes('--short')) throw new Error(`劇情只有 ${length} 字，要 500 字以上（確定要短加 --short）`);
     if (file.state) {
       // 據點帳本的餘額照伺服器上原本的帳算，不手算
       const me = (await call({ op: 'overview' })).players.find(x => x.player.id === file.id);
