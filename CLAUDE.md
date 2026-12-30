@@ -82,3 +82,7 @@
 ## 對外網頁
 
 `node scripts/export.js` 產生 `docs/`（GitHub Pages 發布來源）。只含 `source/` 與 `canon/`，不含提案、問題、決策。`changelog.md` 是「最近更新」的來源，只收大修改與新建；`site-hidden.txt` 列出不公開的條目。
+
+## 冒險遊戲
+
+對外網頁的「冒險」分頁是單人文字冒險，檔案在 `game/`。作者說「開始守冒險」「結算」時照 `game/GM手冊.md` 做。
