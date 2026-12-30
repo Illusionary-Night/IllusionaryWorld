@@ -286,38 +286,42 @@ function opPatch(q) {
   return { ok: true };
 }
 
-// 發通知到 Discord。網址放在「指令碼屬性」DISCORD_WEBHOOK，沒設定就不發；發不出去不影響結算
-function notify(message, userId) {
-  var url = PropertiesService.getScriptProperties().getProperty('DISCORD_WEBHOOK');
+// 送一則到 Discord。被限流或暫時失敗就等一下再試，最多三次；
+// 還是失敗，把時間和回應碼記在指令碼屬性 NOTIFY_ERROR。發不出去不影響結算
+function send(content, allowed) {
+  var props = PropertiesService.getScriptProperties(), url = props.getProperty('DISCORD_WEBHOOK');
   if (!url) return false;
-  try {
-    UrlFetchApp.fetch(url, {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      // parse 空陣列：角色名裡就算寫了 @everyone 也不會標到人
-      payload: JSON.stringify({ content: (userId ? '<@' + userId + '> ' : '') + message, allowed_mentions: { parse: [], users: userId ? [userId] : [] } })
-    });
-    return true;
-  } catch (err) {
-    Logger.log('Discord 通知失敗：' + err.message);
-    return false;
+  var last = '';
+  for (var i = 0; i < 3; i++) {
+    var wait = 1500;
+    try {
+      var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ content: content, allowed_mentions: allowed }) });
+      var code = res.getResponseCode();
+      if (code < 300) return true;
+      last = 'HTTP ' + code;
+      if (code !== 429 && code < 500) break;
+      var after = Number(res.getHeaders()['Retry-After']);
+      if (after) wait = Math.min(after * 1000, 5000);
+    } catch (err) {
+      last = String(err.message || err);
+    }
+    if (i < 2) Utilities.sleep(wait);
   }
+  // 錯誤訊息可能帶網址，網址等於發言權限，不能留下
+  props.setProperty('NOTIFY_ERROR', new Date().toISOString() + ' ' + last.split(url).join('<webhook>'));
+  return false;
+}
+
+// parse 空陣列：角色名裡就算寫了 @everyone 也不會標到人
+function notify(message, userId) {
+  return send((userId ? '<@' + userId + '> ' : '') + message, { parse: [], users: userId ? [userId] : [] });
 }
 
 // 主持人上線、下線時標記身分組。身分組 ID 放在「指令碼屬性」DISCORD_ROLE，沒設定就只發訊息不標人
 function notifyRole(message) {
-  var props = PropertiesService.getScriptProperties(), url = props.getProperty('DISCORD_WEBHOOK'), role = String(props.getProperty('DISCORD_ROLE') || '').trim();
-  if (!url) return false;
+  var role = String(PropertiesService.getScriptProperties().getProperty('DISCORD_ROLE') || '').trim();
   if (!/^\d{15,22}$/.test(role)) role = '';
-  try {
-    UrlFetchApp.fetch(url, {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      payload: JSON.stringify({ content: (role ? '<@&' + role + '> ' : '') + message, allowed_mentions: { parse: [], roles: role ? [role] : [] } })
-    });
-    return true;
-  } catch (err) {
-    Logger.log('Discord 通知失敗：' + err.message);
-    return false;
-  }
+  return send((role ? '<@&' + role + '> ' : '') + message, { parse: [], roles: role ? [role] : [] });
 }
 
 // 定時執行：超過 20 分鐘沒來看就當作下線。門檻比網頁的睡眠提示長，免得結算中途被當成下線
