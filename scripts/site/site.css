@@ -84,6 +84,7 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv .adv-word p { grid-column:2; margin:0; font-size:12px; }
 .adv-qa { border-top:1px solid var(--line); margin-top:8px; }
 .adv-qa p { margin:6px 0; white-space:pre-wrap; }
+.adv-qa .adv-qa-clear { font-size:12px; padding:2px 10px; margin:0 0 6px; background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; cursor:pointer; }
 .adv-novel { line-height:1.9; }
 .adv-novel h3 { margin:22px 0 6px; }
 .adv-novel p { text-indent:2em; margin:0 0 8px; }

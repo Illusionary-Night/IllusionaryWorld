@@ -276,13 +276,9 @@ const advLabel = (text, control) => h('label', { class: 'adv-field' }, h('span',
 function advAsk(wrap, s) {
   if (s.v < 6) return null;
   const draft = 'ask:' + s.me.id;
-  // 回覆過的問答，從看到回覆起三天後不再顯示
-  const asked = [...(s.questions || [])].reverse().filter(x => {
-    if (!x.answer) return true;
-    const key = `ask-seen:${s.me.id}:${x.n}:${x.at}`;
-    if (!advStore.get(key)) advStore.set(key, String(Date.now()));
-    return Date.now() - Number(advStore.get(key)) < 3 * 86400000;
-  });
+  // 按過「清掉」的問答不再顯示（只記在這個瀏覽器）
+  const goneKey = x => `ask-gone:${s.me.id}:${x.n}:${x.at}`;
+  const asked = [...(s.questions || [])].reverse().filter(x => !x.answer || !advStore.get(goneKey(x)));
   const box = h('textarea', { rows: 2, maxlength: 500, 'aria-label': '想問主持人的事', placeholder: '例如：這招現在耗多少魔力？我的角色知道那件事嗎？', oninput: e => advStore.set(draft, e.target.value) });
   box.value = advStore.get(draft) || '';
   const note = h('p', { class: 'adv-note', hidden: '' });
@@ -292,15 +288,23 @@ function advAsk(wrap, s) {
     try {
       await advApi({ op: 'ask', code: advStore.get('code'), question: box.value });
       advStore.set(draft, '');
-      advStore.set('fold:ask', '1');
+      advStore.set('open:ask', '1');
       advDraw(wrap, '問題送出了，主持人看到就回。');
     } catch (e) { send.disabled = false; note.hidden = false; note.textContent = e.message; }
   } }, '送出問題');
   const waiting = asked.filter(x => !x.answer).length;
+  const latest = asked.find(x => x.answer);
+  const shown = asked.filter(x => !x.answer || x === latest), older = asked.filter(x => x.answer && x !== latest);
+  const qa = x => {
+    const row = h('div', { class: 'adv-qa' }, h('p', {}, h('b', {}, '問　'), x.text), h('p', { class: x.answer ? '' : 'muted' }, h('b', {}, '答　'), x.answer || '等主持人回覆'),
+      x.answer ? h('button', { type: 'button', class: 'adv-qa-clear', onclick: () => { advStore.set(goneKey(x), '1'); row.hidden = true; } }, '清掉') : null);
+    return row;
+  };
   const fold = advFold('ask', '問主持人', waiting ? `${waiting} 則等回覆` : asked.length ? `${asked.length} 則` : '不推進劇情',
     h('p', { class: 'muted' }, '規則、招式、角色知道什麼，都可以在這裡問。不佔天數，也不影響今天的行動。'),
     box, send, note,
-    asked.map(x => h('div', { class: 'adv-qa' }, h('p', {}, h('b', {}, '問　'), x.text), h('p', { class: x.answer ? '' : 'muted' }, h('b', {}, '答　'), x.answer || '等主持人回覆'))));
+    // 攤開的只有還沒回覆的和最新一則回覆，其餘收進「先前的問答」
+    shown.map(qa), older.length ? advFold('ask-old', '先前的問答', `${older.length} 則`, older.map(qa)) : null);
   return fold;
 }
 
