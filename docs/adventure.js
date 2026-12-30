@@ -619,7 +619,9 @@ function advBase(base) {
   const income = (base.lines || []).reduce((n, x) => n + x.amount, 0);
   return advFold('base', base.name || '據點', `錢匣 ${base.balance}${base.cap != null ? '/' + base.cap : ''}　每 3 天 ${money(income)}`,
     base.stockMax ? h('p', {}, '存貨　' + '●'.repeat(Math.max(0, base.stock)) + '○'.repeat(Math.max(0, base.stockMax - base.stock)),
-      h('span', { class: 'muted' }, base.auto ? '　有人自動補' : base.stock ? '　一輪用一格，空了就停收' : '　空了，回店補貨才有進帳')) : null,
+      h('span', { class: 'muted' }, base.stock ? '　3 天用一格，空了就停收' : '　空了，補貨才有進帳')) : null,
+    base.helper ? h('p', {}, `${base.helper.name}（${{ 3: '生手', 2: '熟手', 1: '老手' }[base.helper.every || 3]}）　每 ${(base.helper.every || 3) * 3} 天補一格`,
+      h('span', { class: 'muted' }, `　做成 ${base.helper.made || 0} 次`)) : null,
     base.lines?.length ? h('ul', {}, base.lines.map(x => h('li', {}, `${x.what}　${money(x.amount)}`))) : null,
     base.staff?.length ? [h('h4', {}, '人手'), h('ul', {}, base.staff.map(x => h('li', {}, `${x.role}　${x.name}　不滿 ${'●'.repeat(x.grudge || 0)}${'○'.repeat(Math.max(0, 3 - (x.grudge || 0)))}`)))] : null,
     base.options?.length ? [h('h4', {}, '錢可以花在哪'), h('ul', {}, base.options.map(x => h('li', {}, h('b', {}, x.name), `　${x.cost}　${x.gain}`))), h('p', { class: 'muted' }, '想做哪一項，寫在今天的行動裡。')] : null,
