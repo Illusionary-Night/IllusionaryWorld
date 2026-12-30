@@ -105,7 +105,7 @@ function route(force) {
   if (!W || !L) return;
   const [, view = 'sky', arg] = location.hash.split('/');
   const v = VIEWS.find(x => x[0] === view) ? view : 'sky';
-  if (!force && v === current && v !== 'codex' && v !== 'sky') return;
+  if (!force && v === current && v !== 'codex' && v !== 'sky' && v !== 'play') return;
   stopSky();
   current = v;
   const main = $('#main');
@@ -580,84 +580,123 @@ function settingsDialog() {
 }
 
 // ---------- 冒險總覽 ----------
-function viewPlay(main) {
-  const box = h('div', { class: 'wrap' });
-  main.append(h('div', { class: 'page' }, box));
+// 左邊名單、右邊詳情。資料向 Google 後端要，比較慢，所以留在記憶體，按「重新整理」才重抓。
+let advData = null, advTab = 'now', advNewestFirst = true, advWho = '', advOnlyCross = false;
+function viewPlay(main, arg) {
+  const root = h('div', { class: 'play' });
+  main.append(root);
   const paras = t => (t || '').split('\n').filter(x => x.trim()).map(x => h('p', {}, x));
-  const fold = (title, ...kids) => h('details', {}, h('summary', { style: 'cursor:pointer' }, title), ...kids);
+  const fold = (title, ...kids) => h('details', { class: 'play-fold' }, h('summary', {}, title), ...kids);
   const field = (name, v) => v ? h('p', {}, h('span', { class: 'muted' }, name + '：'), v) : null;
   const ifs = list => (list || []).map(x => field('如果 ' + x.cond, x.then));
+  const gauge = n => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, 5 - n));
+  const block = (title, ...kids) => { const body = kids.flat().filter(Boolean); return body.length ? h('section', { class: 'card' }, h('h3', {}, title), ...body) : null; };
+  const actionFields = a => [field('目標', a.goal), field('做法', a.plan), field('新用法', a.experiment), ...ifs(a.ifs), field('內心想法', a.extra?.thought), field('想說的話', a.extra?.say), field('招式猜想', a.extra?.guess)];
+  const lastDay = x => x.story.length ? x.story[x.story.length - 1].day : 0;
+  const sorted = () => [...advData.players].sort((a, b) => !!b.action - !!a.action || lastDay(b) - lastDay(a));
+  const involved = (x, name) => x.who === name || (x.cross || []).some(c => c.includes(name));
+  const worldLine = x => h('li', {}, h('b', {}, `第 ${x.day} 天`), `　${x.who}　`, x.what,
+    h('div', { class: 'muted' }, [x.place, x.seen && '旁人看到：' + x.seen].filter(Boolean).join('　')),
+    (x.cross || []).map(c => h('div', { class: 'play-cross' }, c)));
 
-  function card({ player: p, action: a, story, notes }, filled = {}) {
-    // 那一天玩家填了什麼（GM 取行動時在本機存的）
-    const asked = day => { const r = filled[day]; if (!r) return h('p', { class: 'muted' }, '當天填寫：沒有紀錄');
-      const st = r.standing || {};
-      return fold('當天填寫', field('目標', r.goal), field('做法', r.plan), field('新用法', r.experiment), ...ifs(r.ifs), field('內心想法', r.extra?.thought), field('想說的話', r.extra?.say), field('招式猜想', r.extra?.guess),
-        field('性格', st.persona), field('不做', st.never), ...ifs(st.ifs), field('打法', st.combat?.style), ...ifs(st.combat?.ifs), field('撤退線', st.combat?.retreat), field('冒險許可', st.combat?.risk)); };
-    const s = p.state, last = story[story.length - 1];
-    const gauge = n => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, 5 - n));
-    return h('section', { style: 'border:1px solid var(--line); border-radius:12px; padding:12px 18px; margin:14px 0' },
-      h('div', { class: 'row' }, h('h2', { class: 'grow', style: 'margin:0' }, p.name),
-        h('span', { class: 'tag ' + (a ? 'gold' : 'mute') }, a ? `第 ${a.day} 天待結算` : `玩到第 ${story.length} 天`)),
-      h('p', { class: 'muted' }, [p.look, p.motive, p.focus && '在意：' + p.focus].filter(Boolean).join('　')),
-      field('狀態', `${s.health}　魔力 ${gauge(s.mana)}　體力 ${gauge(s.stamina ?? 5)}`),
-      field('概念', s.concepts.join('、') || '還沒有'),
-      s.skills.length ? h('div', { class: 'row adv-skills', style: 'flex-wrap:wrap; margin:1em 0' }, h('span', { class: 'muted' }, '招式：'), ...s.skills.map(x =>
-        h('span', { class: 'adv-skill', tabindex: '0' }, x.name, x.plus || x.minus ? '＊' : null, x.desc ? h('span', { class: 'adv-pop' }, x.desc,
-          x.plus ? h('span', { class: 'adv-trait' }, '個人優點：' + x.plus) : null,
-          x.minus ? h('span', { class: 'adv-trait' }, '個人缺點：' + x.minus) : null) : null))) : field('招式', '還沒有'),
-      s.insight.length ? h('div', { class: 'row adv-skills', style: 'flex-wrap:wrap; margin:1em 0' }, h('span', { class: 'muted' }, '感悟：'), ...s.insight.map(x =>
-        h('span', { class: 'adv-skill', tabindex: '0' }, `${x.name} ${x.points}/${x.need ?? 3}`, x.desc ? h('span', { class: 'adv-pop' }, x.desc) : null))) : field('感悟', ''),
-      field('筆記', s.note && h('div', { style: 'white-space:pre-line' }, s.note.replace(/｜/g, '：'))),
-      h('h3', {}, '走向'),
-      story.length ? h('ol', {}, story.map(x => h('li', {}, fold(`第 ${x.day} 天・${x.title}`, ...paras(x.text), h('div', { class: 'muted' }, ...paras(x.report)), asked(x.day))))) : h('p', { class: 'muted' }, '還沒開始。'),
-      a ? fold('等待中的行動', field('目標', a.goal), field('做法', a.plan), field('新用法', a.experiment), ...ifs(a.ifs), field('內心想法', a.extra?.thought), field('想說的話', a.extra?.say), field('招式猜想', a.extra?.guess)) : null,
-      p.state.echoes?.length ? fold('迴響', ...p.state.echoes.map(x => field(`第 ${x.day} 天`, x.text))) : null,
-      p.state.people?.length || p.state.promises?.length ? fold('人物與約定', ...(p.state.promises || []).map(x => field(x.due ? `第 ${x.due} 天前` : '約定', x.text)), ...(p.state.people || []).map(x => field(x.name, x.note))) : null,
-      p.standing ? fold('固定準則', field('性格', p.standing.persona), field('不做', p.standing.never), ...ifs(p.standing.ifs),
-        field('打法', p.standing.combat?.style), ...ifs(p.standing.combat?.ifs), field('撤退線', p.standing.combat?.retreat), field('冒險許可', p.standing.combat?.risk), field('對人的態度', p.standing.notes?.attitude), field('賭局／交易準則', p.standing.notes?.gamble)) : null,
-      notes ? fold('GM 伏筆（會爆雷）', ...paras(notes)) : null);
+  // 總覽：每個角色一列，加上最近互相牽動的事
+  function overview() {
+    const cross = (advData.world || []).filter(x => x.cross?.length).sort((a, b) => b.day - a.day).slice(0, 12);
+    return [h('h1', {}, '近況'),
+      ...sorted().map(x => { const p = x.player, s = p.state, asks = s.ask || [];
+        return h('a', { class: 'card play-row', href: '#/play/' + p.id },
+          h('div', { class: 'row' }, h('h2', { class: 'grow' }, p.name),
+            x.action ? h('span', { class: 'tag gold' }, '待結算') : null,
+            h('span', { class: 'muted' }, `第 ${lastDay(x)} 天　${s.health}`)),
+          ...asks.slice(0, 2).map(a => h('div', { class: 'muted' }, a.replace('｜', '　')))); }),
+      block('最近的連動', cross.length ? h('ul', {}, cross.map(worldLine)) : null)];
   }
 
-  // 世界紀事：可以依天數、地點、角色排
-  let order = 'day', view = '';
-  const region = p => (p.match(/深晶商隊|邊路商隊|甕村|灰井驛|鹽倉|三岔集/) || [p])[0];
-  function chronicle(list) {
-    const node = h('details', { style: 'border:1px solid var(--line); border-radius:12px; padding:12px 18px; margin:14px 0' });
-    const body = h('div');
-    const line = x => h('li', {}, h('b', {}, `第 ${x.day} 天`), `　${x.place}　`, x.what,
-      h('div', { class: 'muted' }, [x.who, x.seen && '旁人看到：' + x.seen].filter(Boolean).join('　')),
-      (x.cross || []).map(c => h('div', { style: 'color:var(--mint); font-size:14px' }, c)));
-    const draw = () => {
-      const mine = x => !view || x.who === view || (x.cross || []).some(c => c.split(' ')[1] === view);
-      const sorted = list.filter(mine).sort((a, b) => a.day - b.day);
-      const groups = new Map();
-      for (const x of sorted) {
-        const key = order === 'place' ? region(x.place) : order === 'who' ? x.who : '';
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(x);
-      }
-      body.replaceChildren(
-        h('div', { class: 'row' }, ...[['day', '依天數'], ['place', '依地點'], ['who', '依角色']].map(([k, label]) =>
-          h('button', { class: order === k ? 'fill' : 'ghost', onclick: () => { order = k; draw(); } }, label))),
-        h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted' }, '看誰的世界'), ...['', ...new Set(list.map(x => x.who))].map(who =>
-          h('button', { class: view === who ? 'fill' : 'ghost', onclick: () => { view = who; draw(); } }, who || '全部'))),
-        ...[...groups].flatMap(([key, items]) => [key ? h('h3', {}, key) : null, h('ul', {}, items.map(line))]).filter(Boolean));
-    };
-    draw();
-    node.append(h('summary', { style: 'cursor:pointer' }, `世界紀事（${list.length} 則，只在本機）`), body);
-    return node;
+  function chronicle() {
+    const list = advData.world || [];
+    const shown = list.filter(x => (!advWho || involved(x, advWho)) && (!advOnlyCross || x.cross?.length)).sort((a, b) => b.day - a.day);
+    const pick = (on, label, set) => h('button', { class: on ? 'fill' : 'ghost', onclick: () => { set(); draw(); } }, label);
+    return [h('h1', {}, '世界紀事'), h('p', { class: 'sub' }, `${shown.length} 則，只在本機`),
+      h('div', { class: 'row' }, ...['', ...new Set(list.map(x => x.who))].map(w => pick(advWho === w, w || '全部', () => { advWho = w; }))),
+      h('div', { class: 'row', style: 'margin-top:8px' }, pick(advOnlyCross, '只看連動', () => { advOnlyCross = !advOnlyCross; })),
+      h('ul', {}, shown.map(worldLine))];
+  }
+
+  function now({ player: p, action: a, story }) {
+    const s = p.state, last = story[story.length - 1];
+    const cross = (advData.world || []).filter(x => x.cross?.length && involved(x, p.name)).sort((x, y) => y.day - x.day).slice(0, 6);
+    return [
+      block('眼前的事', (s.ask || []).map(x => h('p', { class: x.startsWith('鐘｜') ? 'play-clock' : '' }, x.replace('｜', '　')))),
+      a ? block(`等待結算的行動（第 ${a.day} 天）`, actionFields(a)) : null,
+      last ? block(`最近一次：第 ${last.day} 天・${last.title}`, paras(last.text), fold('結算', paras(last.report))) : block('劇情', h('p', { class: 'muted' }, '還沒開始。')),
+      block('連動', cross.length ? h('ul', {}, cross.map(worldLine)) : null),
+      block('約定', (s.promises || []).map(x => field(x.due ? `第 ${x.due} 天前` : '約定', x.text)))];
+  }
+
+  function reading({ player: p, story }, filled) {
+    if (!story.length) return [h('p', { class: 'muted' }, '還沒開始。')];
+    const list = advNewestFirst ? [...story].reverse() : story;
+    const asked = day => { const r = filled[day]; if (!r) return null; const st = r.standing || {};
+      return fold('當天填寫', ...actionFields(r), field('性格', st.persona), field('不做', st.never), ...ifs(st.ifs), field('打法', st.combat?.style), ...ifs(st.combat?.ifs), field('撤退線', st.combat?.retreat), field('冒險許可', st.combat?.risk)); };
+    return [h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { advNewestFirst = !advNewestFirst; draw(); } }, advNewestFirst ? '目前：新的在上' : '目前：從頭讀')),
+      h('div', { class: 'play-story' }, list.map(x => h('article', {}, h('h3', {}, `第 ${x.day} 天・${x.title}`), paras(x.text), fold('結算', paras(x.report)), asked(x.day))))];
+  }
+
+  function sheet({ player: p, notes }) {
+    const s = p.state, st = p.standing;
+    const chips = (name, list) => list?.length ? h('div', { class: 'row adv-skills', style: 'margin:.6em 0' }, h('span', { class: 'muted' }, name), ...list.map(([label, pop, plus, minus]) =>
+      h('span', { class: 'adv-skill', tabindex: '0' }, label, plus || minus ? '＊' : null, pop ? h('span', { class: 'adv-pop' }, pop,
+        plus ? h('span', { class: 'adv-trait' }, '個人優點：' + plus) : null, minus ? h('span', { class: 'adv-trait' }, '個人缺點：' + minus) : null) : null))) : null;
+    return [
+      block('能力', field('概念', s.concepts?.join('、') || '還沒有'),
+        chips('招式', (s.skills || []).map(x => [x.name, x.desc, x.plus, x.minus])),
+        chips('感悟', (s.insight || []).map(x => [`${x.name} ${x.points}/${x.need ?? 3}`, x.desc]))),
+      block('身上', s.base ? field(s.base.name || '據點', `錢匣 ${s.base.balance}${s.base.stock != null ? '　存貨 ' + s.base.stock : ''}`) : null, (s.bag || []).map(x => field(x.name, x.note || '—'))),
+      block('筆記', s.note ? h('div', { style: 'white-space:pre-line' }, s.note.replace(/｜/g, '：')) : null),
+      block('人物', (s.people || []).map(x => field(x.name, x.note))),
+      block('迴響', (s.echoes || []).map(x => field(`第 ${x.day} 天`, x.text))),
+      block('來歷與固定準則', field('外貌', p.look), field('為什麼上路', p.motive), field('在意', p.focus), field('性格', st?.persona), field('不做', st?.never), ...ifs(st?.ifs),
+        field('打法', st?.combat?.style), ...ifs(st?.combat?.ifs), field('撤退線', st?.combat?.retreat), field('冒險許可', st?.combat?.risk), field('對人的態度', st?.notes?.attitude), field('賭局／交易準則', st?.notes?.gamble)),
+      notes ? h('section', { class: 'card' }, fold('GM 伏筆（會爆雷）', ...paras(notes))) : null];
+  }
+
+  function detail(x) {
+    const p = x.player;
+    const tabs = [['now', '近況'], ['story', `劇情（${x.story.length}）`], ['sheet', '角色']];
+    return [h('div', { class: 'row' }, h('h1', { class: 'grow' }, p.name), x.action ? h('span', { class: 'tag gold' }, '待結算') : null),
+      h('p', { class: 'sub' }, `第 ${lastDay(x)} 天　${p.state.health}　魔力 ${gauge(p.state.mana)}　體力 ${gauge(p.state.stamina ?? 5)}`),
+      h('div', { class: 'row play-tabs' }, tabs.map(([k, label]) => h('button', { class: advTab === k ? 'fill' : 'ghost', onclick: () => { advTab = k; draw(); } }, label))),
+      advTab === 'story' ? reading(x, advData.actions?.[p.id] || {}) : advTab === 'sheet' ? sheet(x) : now(x)];
+  }
+
+  function draw() {
+    const chosen = advData.players.find(x => x.player.id === arg);
+    const item = (href, on, ...kids) => h('a', { href, class: on ? 'on' : '' }, ...kids);
+    const side = h('aside', {},
+      item('#/play', !arg, h('b', {}, '近況總覽')),
+      ...sorted().map(x => item('#/play/' + x.player.id, chosen === x, h('span', { class: 'grow' }, x.action ? '● ' : '', x.player.name), h('span', { class: 'muted' }, lastDay(x)))),
+      item('#/play/world', arg === 'world', h('span', {}, '世界紀事')),
+      h('button', { class: 'ghost', onclick: () => load() }, '重新整理'));
+    const body = arg === 'world' ? chronicle() : chosen ? detail(chosen) : overview();
+    const page = root.querySelector('.page'), top = page && page.dataset.key === `${arg}|${advTab}` ? page.scrollTop : 0;
+    const next = h('div', { class: 'page' }, h('div', { class: 'wrap' }, body.flat().filter(Boolean)));
+    next.dataset.key = `${arg}|${advTab}`;
+    root.replaceChildren(side, next);
+    next.scrollTop = top;
   }
 
   async function load() {
-    box.replaceChildren(h('h1', {}, '冒險'), h('p', { class: 'muted' }, '讀取中…'));
+    root.replaceChildren(h('div', { class: 'page' }, h('p', { class: 'muted' }, '讀取中…')));
     let res;
     try { res = await (await fetch('/api/adventure')).json(); } catch { res = { ok: false, error: '觀測台沒有回應' }; }
-    if (!box.isConnected) return;
-    const error = res.error === '不認得的操作' ? 'Google 上的後端還是舊版，請重新貼上 game/Code.gs 並部署新版本。' : res.error;
-    box.replaceChildren(h('div', { class: 'row' }, h('h1', { class: 'grow' }, '冒險'), h('button', { class: 'ghost', onclick: load }, '重新整理')),
-      ...(res.world?.length ? [chronicle(res.world)] : []),
-      ...(res.ok ? (res.players.length ? res.players.map(x => card(x, res.actions?.[x.player.id])) : [h('p', { class: 'muted' }, '還沒有人建角色。')]) : [h('p', {}, error)]));
+    if (!root.isConnected) return;
+    if (!res.ok || !res.players.length) {
+      const error = res.error === '不認得的操作' ? 'Google 上的後端還是舊版，請重新貼上 game/Code.gs 並部署新版本。' : res.error || '還沒有人建角色。';
+      root.replaceChildren(h('div', { class: 'page' }, h('p', {}, error), h('button', { class: 'ghost', onclick: () => load() }, '重試')));
+      return;
+    }
+    advData = res;
+    draw();
   }
-  load();
+  if (advData) draw(); else load();
 }
