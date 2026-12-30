@@ -23,7 +23,7 @@ async function syncEchoes() {
   const log = worldlog.read(), { players } = await call({ op: 'overview' });
   for (const { player } of players) {
     const echoes = log.filter(x => player.name.startsWith(x.who) && x.cross.length)
-      .map(x => ({ day: x.day, text: x.what + '——有人聽說了。' }));
+      .map(x => ({ day: x.day, text: x.what.startsWith('【禮】') ? x.what : x.what + '——有人聽說了。' }));
     if (JSON.stringify(echoes) === JSON.stringify(player.state.echoes || [])) continue;
     await call({ op: 'patch', id: player.id, patch: { echoes } });
     console.log('迴響更新：' + player.name);
