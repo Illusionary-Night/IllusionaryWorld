@@ -165,7 +165,12 @@ function opForget(q) {
 // 取出待結算的行動，附上該角色的資料與過去劇情
 function opPull(q) {
   admin(q);
-  PropertiesService.getScriptProperties().setProperty('GM_SEEN', String(Date.now()));
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('GM_SEEN', String(Date.now()));
+  if (props.getProperty('GM_ONLINE') !== '1') {
+    props.setProperty('GM_ONLINE', '1');
+    notifyRole('主持人上線了，送出的行動會開始結算。');
+  }
   var db = load();
   return {
     ok: true,
@@ -296,6 +301,39 @@ function notify(message, userId) {
     Logger.log('Discord 通知失敗：' + err.message);
     return false;
   }
+}
+
+// 主持人上線、下線時標記身分組。身分組 ID 放在「指令碼屬性」DISCORD_ROLE，沒設定就只發訊息不標人
+function notifyRole(message) {
+  var props = PropertiesService.getScriptProperties(), url = props.getProperty('DISCORD_WEBHOOK'), role = String(props.getProperty('DISCORD_ROLE') || '').trim();
+  if (!url) return false;
+  if (!/^\d{15,22}$/.test(role)) role = '';
+  try {
+    UrlFetchApp.fetch(url, {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ content: (role ? '<@&' + role + '> ' : '') + message, allowed_mentions: { parse: [], roles: role ? [role] : [] } })
+    });
+    return true;
+  } catch (err) {
+    Logger.log('Discord 通知失敗：' + err.message);
+    return false;
+  }
+}
+
+// 定時執行：超過 20 分鐘沒來看就當作下線。門檻比網頁的睡眠提示長，免得結算中途被當成下線
+function gmWatch() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('GM_ONLINE') !== '1') return;
+  if (Date.now() - (Number(props.getProperty('GM_SEEN')) || 0) < 20 * 60 * 1000) return;
+  props.setProperty('GM_ONLINE', '0');
+  notifyRole('主持人下線了。行動照樣可以送，回來就結算。');
+}
+
+// 在編輯器裡手動執行一次：建立每 5 分鐘檢查一次的觸發條件
+function setupWatch() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'gmWatch') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('gmWatch').timeBased().everyMinutes(5).create();
+  notifyRole('上下線通知設定好了。');
 }
 
 // 在編輯器裡手動執行一次：授權對外連線，並送一則測試訊息
