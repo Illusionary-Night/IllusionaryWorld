@@ -1,24 +1,41 @@
 // 據點帳本：餘額由程式算，不手算。發布劇情時呼叫。
-// 結算檔的 state.base 只要寫：name、lines（每次固定進出，例如 [{what:'賣酒',amount:30},{what:'掌櫃工錢',amount:-10}]）、
-// options（可以花在哪 [{name,cost,gain}]）、staff（[{role,name,grudge}]），
-// 以及只算這一次的 spend（花掉 [{what,amount}]）和 extra（額外收入）。第一次開帳另寫 open（本金）。
+// 進帳照故事天數：每 ROUND 天算一輪，不滿一輪的天數記著下次併算。
+// 結算檔的 state.base 只要寫：name、days（這次故事裡過了幾天）、lines（每一輪固定進出，例如
+// [{what:'零賣',amount:18},{what:'料錢',amount:-6}]）、cap（錢匣上限）、stock／stockMax（存貨幾格，
+// 一輪用一格，空了就停收）、auto（true＝有人自動補貨，不耗存貨）、options [{name,cost,gain}]、
+// staff [{role,name,grudge}]，以及只算這一次的 spend（花掉 [{what,amount}]）和 extra（額外收入）。
+// 第一次開帳另寫 open（本金）。補貨就直接改 stock。身上的錢不在這本帳裡。
+const ROUND = 3;
 const sum = list => (list || []).reduce((n, x) => {
   if (!Number.isFinite(x.amount)) throw new Error('帳本金額要是數字：' + x.what);
   return n + x.amount;
 }, 0);
+const capped = (balance, cap) => cap != null && balance > cap ? { balance: cap, lost: balance - cap } : { balance, lost: 0 };
 
 // prev：伺服器上原本的帳；given：這次結算檔寫的；day：這次的結算次數
 function next(prev, given, day) {
-  if (!prev && !given) return undefined;
-  const { spend, extra, open, balance: _b, log: _l, ...kept } = given || {};
   if (given === null) return undefined; // 據點沒了
-  if (!prev) return { ...kept, balance: (open || 0) + sum(extra) - sum(spend), log: [{ day, text: `開帳 ${open || 0}` }] };
+  if (!prev && !given) return undefined;
+  const { spend, extra, open, days, balance: _b, log: _l, carry: _c, ...kept } = given || {};
+  if (!prev) {
+    const c = capped((open || 0) + sum(extra) - sum(spend), kept.cap);
+    return { ...kept, balance: c.balance, carry: 0, log: [{ day, text: `開帳 ${c.balance}` }] };
+  }
+  if (!Number.isFinite(days) || days < 0) throw new Error('帳本要寫 base.days（這次故事裡過了幾天）');
   const base = { ...prev, ...kept };
-  const income = sum(base.lines), more = sum(extra), out = sum(spend);
-  const balance = prev.balance + income + more - out;
-  if (balance < 0) throw new Error(`帳本不夠：餘 ${prev.balance}，進 ${income + more}，花 ${out}`);
-  const parts = [`進帳 ${income}`, ...(extra || []).map(x => `${x.what} +${x.amount}`), ...(spend || []).map(x => `${x.what} −${x.amount}`)];
-  return { ...base, balance, log: [...(prev.log || []), { day, text: parts.join('、') + `＝餘 ${balance}` }].slice(-8) };
+  const total = (prev.carry || 0) + days, rounds = Math.floor(total / ROUND);
+  // 有存貨限制又沒自動補貨時，只有還有貨的那幾輪有收支
+  const limited = Number.isFinite(base.stock) && !base.auto;
+  const paid = limited ? Math.min(rounds, base.stock) : rounds;
+  if (limited) base.stock -= paid;
+  const income = sum(base.lines) * paid, out = sum(spend);
+  const raw = prev.balance + income + sum(extra) - out;
+  if (raw < 0) throw new Error(`帳本不夠：餘 ${prev.balance}，進 ${income + sum(extra)}，花 ${out}`);
+  const c = capped(raw, base.cap);
+  const parts = [`過 ${days} 天`, `進帳 ${income}`, ...(extra || []).map(x => `${x.what} +${x.amount}`), ...(spend || []).map(x => `${x.what} −${x.amount}`)];
+  if (paid < rounds) parts.push('存貨空了，停收');
+  if (c.lost) parts.push(`錢匣滿了，${c.lost} 進不來`);
+  return { ...base, balance: c.balance, carry: total % ROUND, log: [...(prev.log || []), { day, text: parts.join('、') + `＝餘 ${c.balance}` }].slice(-8) };
 }
 
-module.exports = { next };
+module.exports = { next, ROUND };
