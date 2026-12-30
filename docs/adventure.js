@@ -518,6 +518,9 @@ function advMine(wrap, s) {
     advProfile(wrap, me, st, s.v >= 5),
     advEchoes(me.id, st.echoes),
     advTrail(st.trail, s.day),
+    advMap(st.map),
+    advBase(st.base),
+    advBag(st.bag, st.store),
     advWords(me.id, st.words),
     advRecipes(st.recipes),
     advNotes(st.note),
@@ -569,6 +572,65 @@ function advMine(wrap, s) {
       h('a', { class: 'more', onclick: () => { advStore.set('code', ''); advDraw(wrap); } }, '換角色'),
       s.v >= 7 ? ['　', ...advPortrait(s.portraitAt)] : null),
   ].filter(Boolean);
+}
+
+// 地圖：只畫走過（實心）和聽過（空心、虛線）的地方；點地點看從那裡能去哪
+function advMap(map) {
+  if (!map?.places?.length) return null;
+  const s = (tag, attrs, ...kids) => {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs || {})) if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v);
+    e.append(...kids);
+    return e;
+  };
+  const at = Object.fromEntries(map.places.map(p => [p.name, p]));
+  const xs = map.places.map(p => p.x), ys = map.places.map(p => p.y);
+  // 地點少的時候也留一塊夠大的畫布，字才不會被放得很大
+  const w = Math.max(520, Math.max(...xs) - Math.min(...xs) + 120), ht = Math.max(260, Math.max(...ys) - Math.min(...ys) + 80);
+  const view = [(Math.max(...xs) + Math.min(...xs) - w) / 2, (Math.max(...ys) + Math.min(...ys) - ht) / 2, w, ht];
+  const side = h('div', { class: 'adv-map-side' }), nodes = {};
+  const pick = name => {
+    for (const [n, g] of Object.entries(nodes)) g.classList.toggle('on', n === name);
+    const p = at[name];
+    const ways = map.roads.filter(r => r.a === name || r.b === name);
+    side.replaceChildren(h('h3', {}, name, name === map.here ? h('small', {}, '　你在這裡') : null),
+      h('p', { class: 'muted' }, p.seen ? p.note || '' : '只聽人提過，還沒去過。'),
+      ways.length ? h('ul', {}, ways.map(r => {
+        const to = r.a === name ? r.b : r.a;
+        return h('li', {}, h('a', { class: 'more', onclick: () => pick(to) }, to),
+          `　${r.days}　水：${r.water}`, r.far ? h('span', { class: 'adv-map-far' }, '冒險遠征') : null, r.seen ? null : h('small', { class: 'muted' }, '　沒走過'));
+      })) : h('p', { class: 'muted' }, '還不知道從這裡能去哪。'));
+  };
+  const svg = s('svg', { viewBox: view.join(' '), class: 'adv-map-svg' },
+    ...map.roads.map(r => s('line', { x1: at[r.a].x, y1: at[r.a].y, x2: at[r.b].x, y2: at[r.b].y, class: 'road' + (r.seen ? '' : ' heard') + (r.far ? ' far' : '') })),
+    ...map.places.map(p => nodes[p.name] = s('g', { class: 'spot' + (p.seen ? '' : ' heard') + (p.name === map.here ? ' here' : ''), onclick: () => pick(p.name) },
+      s('circle', { cx: p.x, cy: p.y, r: p.name === map.here ? 9 : 6 }),
+      s('text', { x: p.x, y: p.y - 13, 'text-anchor': 'middle' }, p.name))));
+  pick(map.here && at[map.here] ? map.here : map.places[0].name);
+  return advFold('map', '地圖', `走過 ${map.places.filter(p => p.seen).length} 處`,
+    h('div', { class: 'adv-map' }, svg, side),
+    h('p', { class: 'muted' }, '實心是走過的，空心虛線是聽來的。天數和水是大概。'));
+}
+
+// 據點帳本：餘額和進出由結算工具算好
+function advBase(base) {
+  if (!base) return null;
+  const money = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
+  const income = (base.lines || []).reduce((n, x) => n + x.amount, 0);
+  return advFold('base', base.name || '據點', `餘 ${base.balance}　每次結算 ${money(income)}`,
+    base.lines?.length ? h('ul', {}, base.lines.map(x => h('li', {}, `${x.what}　${money(x.amount)}`))) : null,
+    base.staff?.length ? [h('h4', {}, '人手'), h('ul', {}, base.staff.map(x => h('li', {}, `${x.role}　${x.name}　不滿 ${'●'.repeat(x.grudge || 0)}${'○'.repeat(Math.max(0, 3 - (x.grudge || 0)))}`)))] : null,
+    base.options?.length ? [h('h4', {}, '錢可以花在哪'), h('ul', {}, base.options.map(x => h('li', {}, h('b', {}, x.name), `　${x.cost}　${x.gain}`))), h('p', { class: 'muted' }, '想做哪一項，寫在今天的行動裡。')] : null,
+    base.log?.length ? [h('h4', {}, '最近的帳'), h('ul', {}, base.log.slice().reverse().map(x => h('li', {}, `第 ${x.day} 天　${x.text}`)))] : null);
+}
+
+// 背包：身上最多 5 件大件；據點倉庫不限
+function advBag(bag, store) {
+  if (!bag?.length && !store?.length) return null;
+  const list = items => h('ul', {}, items.map(x => h('li', {}, x.name, x.note ? h('span', { class: 'muted' }, '　' + x.note) : null)));
+  return advFold('bag', '背包', `身上 ${bag?.length || 0}/5` + (store?.length ? `　倉庫 ${store.length}` : ''),
+    h('h4', {}, '身上'), bag?.length ? list(bag) : h('p', { class: 'muted' }, '沒有大件。'),
+    store?.length ? [h('h4', {}, '據點倉庫'), list(store)] : null);
 }
 
 // 「如果⋯⋯就⋯⋯」區塊：可自由增減，沒遇到就不會用上

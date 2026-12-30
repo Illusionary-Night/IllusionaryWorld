@@ -87,3 +87,21 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv-novel { line-height:1.9; }
 .adv-novel h3 { margin:22px 0 6px; }
 .adv-novel p { text-indent:2em; margin:0 0 8px; }
+
+.adv-fold h4 { margin:10px 0 2px; font-size:13px; color:var(--muted); }
+.adv-fold ul { margin:4px 0; padding-left:20px; }
+.adv-map { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; padding-top:8px; }
+.adv-map-svg { flex:3 1 520px; min-width:0; }
+.adv-map-side { flex:1 1 240px; font-size:14px; }
+.adv-map-side h3 { margin:4px 0; font-size:15px; }
+.adv-map-far { margin-left:6px; font-size:12px; color:var(--mint); border:1px solid var(--mint); border-radius:8px; padding:0 6px; white-space:nowrap; }
+.adv-map-svg .road { stroke:var(--muted); stroke-width:1.5; }
+.adv-map-svg .road.heard { stroke-dasharray:5 5; opacity:.6; }
+.adv-map-svg .spot { cursor:pointer; }
+.adv-map-svg .spot circle { fill:var(--muted); stroke:var(--muted); stroke-width:2; }
+.adv-map-svg .spot.heard circle { fill:var(--panel); }
+.adv-map-svg .spot text { fill:currentColor; font-size:18px; }
+.adv-map-svg .spot.heard text { fill:var(--muted); }
+.adv-map-svg .spot.here circle, .adv-map-svg .spot.on circle { stroke:var(--mint); fill:var(--mint); }
+.adv-map-svg .spot.heard.on circle { fill:var(--panel); }
+.adv-map-svg .spot.on text { font-weight:700; }

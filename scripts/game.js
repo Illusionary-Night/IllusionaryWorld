@@ -8,11 +8,14 @@
 //   node scripts/game.js novel <角色id> <章> <檔案.md>  上傳章節小說（第一行 # 標題，每節 ## 開頭）
 //   node scripts/game.js portrait <角色id>    把玩家上傳的角色圖存到 game/結算/外貌/
 //   node scripts/game.js trail                更新「旅人足跡」（publish 後會自動做）
+//   node scripts/game.js map                  更新各角色的地圖（publish 後會自動做）
 // 加 --local 改連本機試玩伺服器（scripts/game-preview.js）。
 const fs = require('fs'), path = require('path');
 const worldlog = require('./lib/worldlog');
 const actionlog = require('./lib/actionlog');
 const trail = require('./lib/trail');
+const ledger = require('./lib/ledger');
+const playermap = require('./lib/playermap');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2), local = args.includes('--local');
 const [cmd, a, b, c] = args.filter(x => !x.startsWith('--'));
@@ -40,6 +43,16 @@ async function syncTrail() {
   }
 }
 
+// 更新各角色的地圖（只含走過和聽過的地方）
+async function syncMap() {
+  const { players } = await call({ op: 'overview' });
+  for (const { player, map } of playermap.views(players)) {
+    if (JSON.stringify(map) === JSON.stringify(player.state.map)) continue;
+    await call({ op: 'patch', id: player.id, patch: { map } });
+    console.log('地圖更新：' + player.name);
+  }
+}
+
 async function call(body) {
   const url = local ? 'http://127.0.0.1:4750/api' : JSON.parse(read('game/config.json') || '{}').endpoint;
   const key = local ? 'local-key' : read('game/admin.key');
@@ -64,12 +77,20 @@ async function call(body) {
     console.log(JSON.stringify(res, null, 2));
   } else if (cmd === 'publish' && a) {
     const file = JSON.parse(fs.readFileSync(a, 'utf8'));
+    if (file.state) {
+      // 據點帳本的餘額照伺服器上原本的帳算，不手算
+      const me = (await call({ op: 'overview' })).players.find(x => x.player.id === file.id);
+      if (!me) throw new Error('找不到角色 ' + file.id);
+      const base = ledger.next(me.player.state.base, file.state.base, me.story.length + 1);
+      if (base) file.state.base = base; else delete file.state.base;
+    }
     const res = await call({ ...file, op: 'publish' });
     if (!local) trail.record(file.id, file.id, res.day, file.place);
     worldlog.sort();
     console.log(`已發布第 ${res.day} 天`);
     await syncEchoes();
     if (!local) await syncTrail();
+    if (!local) await syncMap();
   } else if (cmd === 'answer' && a) {
     await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'answer' });
     console.log('已回覆');
@@ -89,6 +110,8 @@ async function call(body) {
     await syncEchoes();
   } else if (cmd === 'trail') {
     await syncTrail();
+  } else if (cmd === 'map') {
+    await syncMap();
   } else if (cmd === 'patch' && a) {
     await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'patch' });
     console.log('已更新角色狀態');
