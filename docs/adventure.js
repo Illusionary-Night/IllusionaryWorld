@@ -521,6 +521,12 @@ function advMine(wrap, s) {
     advMap(st.map),
     advBase(st.base),
     advBag(st.bag, st.store),
+    advGuesses(st.guesses, text => {
+      const [box, draft] = inputs.experiment;
+      box.value = text; advStore.set(draft, text);
+      blocks.experiment.hidden = false;
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }),
     advWords(me.id, st.words),
     advRecipes(st.recipes),
     advNotes(st.note),
@@ -626,6 +632,17 @@ function advBase(base) {
     base.staff?.length ? [h('h4', {}, '人手'), h('ul', {}, base.staff.map(x => h('li', {}, `${x.role}　${x.name}　不滿 ${'●'.repeat(x.grudge || 0)}${'○'.repeat(Math.max(0, 3 - (x.grudge || 0)))}`)))] : null,
     base.options?.length ? [h('h4', {}, '錢可以花在哪'), h('ul', {}, base.options.map(x => h('li', {}, h('b', {}, x.name), `　${x.cost}　${x.gain}`))), h('p', { class: 'muted' }, '想做哪一項，寫在今天的行動裡。')] : null,
     base.log?.length ? [h('h4', {}, '最近的帳'), h('ul', {}, base.log.slice().reverse().map(x => h('li', {}, `第 ${x.day} 天　${x.text}`)))] : null);
+}
+
+// 猜想本：寫過但還沒驗證的招式猜想。成立、不成立的也留著，免得重複試
+function advGuesses(list, tryIt) {
+  if (!list?.length) return null;
+  const done = x => x.status === '成立' || x.status === '不成立';
+  return advFold('guesses', '猜想本', `${list.filter(x => !done(x)).length} 則待驗證`,
+    h('ul', {}, list.slice().reverse().map(x => h('li', {}, h('b', {}, x.status), '　' + x.text,
+      x.need ? h('span', { class: 'muted' }, '　缺：' + x.need) : null,
+      done(x) ? null : h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.text) }, '今天試')))),
+    h('p', { class: 'muted' }, '按「今天試」會填進「想嘗試的新用法」，送出行動才算。記在這裡不給感悟。'));
 }
 
 // 背包：身上最多 5 件大件；據點倉庫不限

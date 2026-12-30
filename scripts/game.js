@@ -15,6 +15,7 @@ const worldlog = require('./lib/worldlog');
 const actionlog = require('./lib/actionlog');
 const trail = require('./lib/trail');
 const ledger = require('./lib/ledger');
+const guesses = require('./lib/guesses');
 const playermap = require('./lib/playermap');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2), local = args.includes('--local');
@@ -86,6 +87,8 @@ async function call(body) {
       if (!me) throw new Error('找不到角色 ' + file.id);
       const base = ledger.next(me.player.state.base, file.state.base, me.story.length + 1);
       if (base) file.state.base = base; else delete file.state.base;
+      const list = guesses.next(me.player.state.guesses, file.state.guesses, me.action, me.story.length + 1);
+      if (list) file.state.guesses = list;
     }
     const res = await call({ ...file, op: 'publish' });
     if (!local) trail.record(file.id, file.id, res.day, file.place);
