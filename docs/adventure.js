@@ -146,11 +146,13 @@ function advStatus(s) {
   if (!asleep) return h('div', { class: 'adv-gm' }, h('span', { class: 'adv-pill' }, '● 主持人醒著'));
   const t = s.gm.idle, ago = t == null || t <= 300 ? '' : t < 3600 ? `（${Math.round(t / 60)} 分鐘前還在）` : t < 86400 ? `（${Math.round(t / 3600)} 小時前還在）` : `（${Math.round(t / 86400)} 天前還在）`;
   const kept = s.me?.standing || {}, combat = kept.combat || {};
+  // 新手期還沒開放的欄位不提醒
+  const open = k => s.me && (advStore.get(`all:${s.me.id}`) || s.day >= ADV_UNLOCK[k]);
   const todo = !s.me ? ['先建立角色，想想他的性格和在意的事'] : [
-    !(combat.style || combat.retreat || combat.ifs?.length) && '補戰鬥準則：打法、什麼時候撤退、能不能冒險（目前是空的）',
-    !kept.never && '寫固定準則：絕對不做的事、平常的習慣（目前是空的）',
-    !kept.persona && '寫角色性格，沒寫到的事會照性格判斷（目前是空的）',
-    '把今天行動的「如果」想周全：最壞會發生什麼、到時怎麼辦',
+    open('combat') && !(combat.style || combat.retreat || combat.ifs?.length) && '補戰鬥準則：打法、什麼時候撤退、能不能冒險（目前是空的）',
+    open('fixed') && !kept.never && '寫固定準則：絕對不做的事、平常的習慣（目前是空的）',
+    open('fixed') && !kept.persona && '寫角色性格，沒寫到的事會照性格判斷（目前是空的）',
+    open('ifs') && '把今天行動的「如果」想周全：最壞會發生什麼、到時怎麼辦',
     '回頭看劇情和招式，想想哪些能合起來用、哪條線想追下去',
   ].filter(Boolean);
   return h('details', { class: 'adv-gm' }, h('summary', { class: 'adv-pill asleep' }, '☾ 主持人睡眠中' + ago),
@@ -405,6 +407,9 @@ function advMine(wrap, s) {
     // 收起來的欄位不帶入，免得送出看不到的內容
     const skip = k => blocks[k]?.hidden;
     for (const [k, [box, draft]] of Object.entries(inputs)) if (!skip(k)) { box.value = o[k] || ''; advStore.set(draft, box.value); }
+    // 建議帶了還沒開放的欄位（新用法）時讓它露出來，不要默默丟掉
+    for (const [k, [box]] of Object.entries(inputs)) if (skip(k) && locked(k) && o[k]) { box.value = o[k]; advStore.set(inputs[k][1], o[k]); }
+    applyShown();
   };
   const ideas = h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？帶入大方向（「如果」自己決定）：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label)));
 
@@ -467,7 +472,7 @@ function advMine(wrap, s) {
   // 新手期還沒解鎖的先不顯示；老角色和按了「全部打開」的人不受影響
   const allKey = `all:${me.id}`;
   const locked = k => !advStore.get(allKey) && s.day < (ADV_UNLOCK[ADV_EXTRA.some(x => x[0] === k) ? 'extras' : k] || 1);
-  const applyShown = () => { for (const [k, node] of Object.entries(blocks)) node.hidden = locked(k) || (custom && k !== 'fixed' && !shown.has(k)); };
+  const applyShown = () => { for (const [k, node] of Object.entries(blocks)) node.hidden = (locked(k) && !inputs[k]?.[0].value) || (custom && k !== 'fixed' && !shown.has(k)); };
   applyShown();
   const tip = s.day <= ADV_TIPS.length && !advStore.get(allKey) ? h('div', { class: 'adv-ask' }, h('b', {}, `新手提示・第 ${s.day} 天`), h('p', {}, ADV_TIPS[s.day - 1]),
     h('button', { class: 'ghost', onclick: () => { advStore.set(allKey, '1'); advDraw(wrap); } }, '我會玩了，全部打開')) : null;
