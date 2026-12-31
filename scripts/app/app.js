@@ -628,8 +628,8 @@ function viewPlay(main, arg) {
     const cross = (advData.world || []).filter(x => x.cross?.length && involved(x, p.name)).sort((x, y) => y.day - x.day).slice(0, 6);
     return [
       block('眼前的事', (s.ask || []).map(x => h('p', { class: x.startsWith('鐘｜') ? 'play-clock' : '' }, x.replace('｜', '　')))),
-      a ? block(`等待結算的行動（第 ${a.day} 天）`, actionFields(a)) : null,
-      last ? block(`最近一次：第 ${last.day} 天・${last.title}`, paras(last.text), fold('結算', paras(last.report))) : block('劇情', h('p', { class: 'muted' }, '還沒開始。')),
+      a ? block('等待結算的行動', actionFields(a)) : null,
+      last ? block(`最近一次：第 ${dayName({ player: p }, last.day)} 天・${last.title}`, paras(last.text), fold('結算', paras(last.report))) : block('劇情', h('p', { class: 'muted' }, '還沒開始。')),
       block('連動', cross.length ? h('ul', {}, cross.map(worldLine)) : null),
       block('約定', (s.promises || []).map(x => field(x.due ? `第 ${x.due} 天前` : '約定', x.text)))];
   }
@@ -640,7 +640,7 @@ function viewPlay(main, arg) {
     const asked = day => { const r = filled[day]; if (!r) return null; const st = r.standing || {};
       return fold('當天填寫', ...actionFields(r), field('性格', st.persona), field('不做', st.never), ...ifs(st.ifs), field('打法', st.combat?.style), ...ifs(st.combat?.ifs), field('撤退線', st.combat?.retreat), field('冒險許可', st.combat?.risk)); };
     return [h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { advNewestFirst = !advNewestFirst; draw(); } }, advNewestFirst ? '目前：新的在上' : '目前：從頭讀')),
-      h('div', { class: 'play-story' }, list.map(x => h('article', {}, h('h3', {}, `第 ${x.day} 天・${x.title}`), paras(x.text), fold('結算', paras(x.report)), asked(x.day))))];
+      h('div', { class: 'play-story' }, list.map(x => h('article', {}, h('h3', {}, `第 ${dayName({ player: p }, x.day)} 天・${x.title}`), paras(x.text), fold('結算', paras(x.report)), asked(x.day))))];
   }
 
   function sheet({ player: p, notes }) {
