@@ -368,17 +368,20 @@ async function advShrink(file) {
 
 // 外貌圖只給主持人看。頁尾一個小連結，不佔版面
 function advPortrait(at) {
-  const note = h('span', { class: 'muted' });
+  const note = h('span', { class: 'muted' },
+    at ? `　✓ 主持人收得到你的圖（${new Date(at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 上傳）` : '');
+  const link = h('a', { class: 'more', onclick: () => pick.click() }, at ? '換角色圖片' : '傳角色圖片');
   const pick = h('input', { type: 'file', accept: 'image/*', hidden: '', onchange: async () => {
     if (!pick.files[0]) return;
     note.textContent = '　上傳中…';
     try {
       await advApi({ op: 'portrait', code: advStore.get('code'), data: await advShrink(pick.files[0]) });
       note.textContent = '　✓ 圖片上傳好了（只有主持人看得到）';
+      link.textContent = '換角色圖片';
     } catch (e) { note.textContent = '　' + e.message; }
     pick.value = '';
   } });
-  return [h('a', { class: 'more', onclick: () => pick.click() }, at ? '換角色圖片' : '傳角色圖片'), pick, note];
+  return [link, pick, note];
 }
 
 function advMine(wrap, s) {
