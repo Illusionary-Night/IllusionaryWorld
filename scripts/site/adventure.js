@@ -439,10 +439,10 @@ function advMine(wrap, s) {
     for (const x of extras) if (x.kind === 'daily') { x.box.value = s.last.extra?.[x.k] || ''; advStore.set(x.draft, x.box.value); }
   } }, '沿用昨天的行動') : null;
 
-  // 研究卡、猜想本的按鈕：填進「想嘗試的新用法」
+  // 研究卡、猜想本的按鈕：加進「想嘗試的新用法」，接在已寫的後面
   const tryIt = text => {
     const [box, draft] = inputs.experiment;
-    box.value = text; advStore.set(draft, text);
+    addTo(box, draft, text);
     blocks.experiment.hidden = false;
     box.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
@@ -693,7 +693,7 @@ function advResearch(list, tryIt) {
       h('ul', {}, x.log.map(l => h('li', {}, h('b', {}, '第 ' + advDay(l.day) + ' 天'), '　' + l.text)))) : null,
     x.stage < 3 ? h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.title + (x.need ? '：想補上「' + x.need + '」' : '')) }, '這次研究這個') : null);
   return advFold('research', '研究', `${list.filter(x => x.stage < 3).length} 項進行中`, list.map(card),
-    h('p', { class: 'muted' }, '按「這次研究這個」會填進「想嘗試的新用法」，送出行動才算。'));
+    h('p', { class: 'muted' }, '按「這次研究這個」會加進「想嘗試的新用法」，送出行動才算。'));
 }
 
 // 猜想本：寫過但還沒驗證的招式猜想。成立、不成立的也留著，免得重複試
@@ -705,7 +705,7 @@ function advGuesses(list, tryIt, promote) {
       x.need ? h('span', { class: 'muted' }, '　缺：' + x.need) : null,
       done(x) ? null : h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.text) }, '今天試'),
       h('button', { class: 'ghost', type: 'button', onclick: () => promote(x.text) }, '立為研究課題')))),
-    h('p', { class: 'muted' }, '按「今天試」會填進「想嘗試的新用法」，送出行動才算。記在這裡不給感悟。'));
+    h('p', { class: 'muted' }, '按「今天試」會加進「想嘗試的新用法」，送出行動才算。記在這裡不給感悟。'));
 }
 
 // 背包：身上最多 5 件大件；據點倉庫不限
