@@ -9,6 +9,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const api = require('./lib/api'), data = require('./lib/data'), guard = require('./lib/guard'), issues = require('./lib/issues');
 const { apply } = require('./lib/apply');
+const dice = require('./lib/dice');
 const args = process.argv.slice(2), local = args.includes('--local'), call = api(local);
 const [cmd, a, ...rest] = args.filter(x => !x.startsWith('--'));
 const tail = (file, n) => { try { return fs.readFileSync(file, 'utf8').replace(/\r/g, '').split('\n').filter(Boolean).slice(-n); } catch { return []; } };
@@ -36,6 +37,10 @@ async function publish(file) {
     process.exitCode = 3;
     return;
   }
+  // 大成功要給附加效果，每一擲寫一句；寫在結算欄讓玩家看得到
+  const great = dice.pending(r.id).filter(x => x.total >= 10), given = (r.bonus || []).filter(x => String(x).trim());
+  if (given.length < great.length) throw new Error(`有 ${great.length} 次大成功（${great.map(x => x.note).join('、')}），bonus 要各寫一個附加效果`);
+  if (given.length) r.report = `${r.report}\n大成功附加效果：${given.join('；')}`;
   const state = apply(me.player.state, r, me.story.length + 1);
   const out = data.file('收件', `發布-${r.id}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });

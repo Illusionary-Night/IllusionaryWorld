@@ -24,7 +24,21 @@ function bonus(state, used, weak) {
 function format(label, d, b) {
   const total = d[0] + d[1] + b.total;
   const extra = b.parts.map(([n, v]) => `，${n} ${v > 0 ? '＋' : '−'}${Math.abs(v)}`).join('');
-  return `${label} ${d[0]}＋${d[1]}${extra} ＝ ${total} ${total >= 10 ? '成功' : total >= 7 ? '成功，有代價' : '沒成'}`;
+  return `${label} ${d[0]}＋${d[1]}${extra} ＝ ${total} ${total >= 10 ? '大成功（要給附加效果）' : total >= 7 ? '成功，有代價（要寫代價）' : '沒成'}`;
 }
 
-module.exports = { usageText, parseSkills, bonus, format };
+// 擲骰紀錄：擲骰.jsonl，一行一筆。發布後記一筆分隔，之後的擲骰算下一次結算的
+const fs = require('fs'), data = require('./data');
+const logFile = () => data.file('擲骰.jsonl');
+function record(entry) {
+  fs.mkdirSync(data.dir, { recursive: true });
+  fs.appendFileSync(logFile(), JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
+}
+// 這個角色上次發布之後擲出的
+function pending(id) {
+  let lines = [];
+  try { lines = fs.readFileSync(logFile(), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.id === id); } catch {}
+  return lines.slice(lines.map(x => !!x.published).lastIndexOf(true) + 1);
+}
+
+module.exports = { usageText, parseSkills, bonus, format, record, pending };

@@ -68,6 +68,7 @@ async function syncMap() {
     const extra = dice.bonus(who.player.state || {}, used, args.includes('--弱點'));
     const d = [1, 2].map(() => require('crypto').randomInt(1, 7));
     console.log(`${who.player.name}｜${dice.format(b, d, extra)}`);
+    if (!local || process.env.GAME_DATA) dice.record({ id: who.player.id, note: b, total: d[0] + d[1] + extra.total });
   } else if (cmd === 'pull') {
     const res = await call({ op: 'pull' });
     if (!local) actionlog.save(res.waiting);
@@ -98,7 +99,7 @@ async function syncMap() {
       if (list) file.state.guesses = list;
     }
     const res = await call({ ...file, op: 'publish' });
-    if (file.state && (!local || process.env.GAME_DATA)) guard.save(file.id, file.state);
+    if (file.state && (!local || process.env.GAME_DATA)) { guard.save(file.id, file.state); dice.record({ id: file.id, published: true }); }
     if (!local) trail.record(file.id, file.id, file.state?.clock?.now ?? res.day, file.place);
     worldlog.sort();
     console.log(`已發布第 ${res.day} 天`);
