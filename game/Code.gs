@@ -334,13 +334,14 @@ function notify(message, userId) {
   return send((userId ? '<@' + userId + '> ' : '') + message, { parse: [], users: userId ? [userId] : [] });
 }
 
-// 結算主機回報要人處理的事。標記「指令碼屬性」DISCORD_ADMIN（使用者 ID），沒設定就只發訊息
+// 結算主機回報要人處理的事。標記管理員身分組，ID 放在「指令碼屬性」DISCORD_ADMIN，沒設定就只發訊息
 function opAlert(q) {
   admin(q);
   var who = String(PropertiesService.getScriptProperties().getProperty('DISCORD_ADMIN') || '').trim();
   var message = text(q.message, 500);
   if (!message) throw new Error('沒有內容');
-  return { ok: true, sent: notify(message, /^\d{15,22}$/.test(who) ? who : '') };
+  var role = /^\d{15,22}$/.test(who) ? who : '';
+  return { ok: true, sent: send((role ? '<@&' + role + '> ' : '') + message, { parse: [], roles: role ? [role] : [] }) };
 }
 
 // 主持人上線、下線時標記身分組。身分組 ID 放在「指令碼屬性」DISCORD_ROLE，沒設定就只發訊息不標人
