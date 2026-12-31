@@ -117,8 +117,12 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 
 /* 電腦版三欄：各欄自己捲 */
 .page:has(> .adv.wide) { padding:0 16px; overflow:hidden; }
-.wrap.adv.wide { max-width:1680px; height:100%; }
-.adv-cols { display:grid; grid-template-columns:minmax(230px,300px) minmax(0,1fr) minmax(300px,440px); gap:22px; height:100%; }
+.wrap.adv.wide { max-width:none; height:100%; }
+.adv-cols { display:grid; grid-template-columns:minmax(200px,var(--left)) 14px minmax(0,1fr) 14px minmax(260px,var(--right)); height:100%; }
+.adv-split { cursor:col-resize; touch-action:none; position:relative; }
+.adv-split::after { content:''; position:absolute; top:0; bottom:0; left:6px; width:2px; background:var(--line); }
+.adv-split:hover::after, .adv-split:focus-visible::after, .adv-split.drag::after { background:var(--mint); }
+.adv-split:focus-visible { outline:none; }
 .adv-col { min-width:0; min-height:0; overflow-y:auto; padding:8px 4px 60px 0; }
 .adv-col h2:first-child { margin-top:6px; }
 .adv-tabs { position:sticky; top:-8px; z-index:2; display:flex; flex-wrap:wrap; gap:4px; background:var(--bg); padding:8px 0; border-bottom:1px solid var(--line); }

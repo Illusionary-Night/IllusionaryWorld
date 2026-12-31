@@ -127,10 +127,44 @@ function advColumns(left, mid, tabs) {
     }
   };
   if (pick) show(pick);
-  return h('div', { class: 'adv-cols' },
-    h('div', { class: 'adv-col' }, left.filter(Boolean)),
-    h('div', { class: 'adv-col' }, mid.filter(Boolean)),
+
+  // 左右兩欄的寬度可以拖分隔線調整，記在這台裝置；中欄吃剩下的
+  const DEFAULT = [280, 420], MIN = [200, 260], MID = 360;
+  let size = DEFAULT;
+  try { const kept = JSON.parse(advStore.get('cols')); if (kept?.length === 2 && kept.every(Number.isFinite)) size = kept; } catch {}
+  size = [...size];
+  const grid = h('div', { class: 'adv-cols' });
+  const paint = () => { grid.style.setProperty('--left', size[0] + 'px'); grid.style.setProperty('--right', size[1] + 'px'); };
+  const set = (i, width) => {
+    const room = (grid.clientWidth || window.innerWidth) - size[1 - i] - MID - 28;
+    size[i] = Math.round(Math.max(MIN[i], Math.min(width, Math.max(MIN[i], room))));
+    paint();
+  };
+  const save = () => advStore.set('cols', JSON.stringify(size));
+  const handle = i => {
+    const sign = i ? -1 : 1;
+    const bar = h('div', { class: 'adv-split', tabindex: '0', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': i ? '調整右欄寬度' : '調整左欄寬度', title: '拖曳調整寬度，點兩下還原' });
+    bar.onpointerdown = e => {
+      e.preventDefault();
+      const x = e.clientX, from = size[i];
+      bar.setPointerCapture(e.pointerId);
+      bar.classList.add('drag');
+      bar.onpointermove = m => set(i, from + sign * (m.clientX - x));
+      bar.onlostpointercapture = () => { bar.onpointermove = null; bar.classList.remove('drag'); save(); };
+    };
+    bar.ondblclick = () => { size[i] = DEFAULT[i]; paint(); save(); };
+    bar.onkeydown = e => {
+      const step = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
+      if (step) { e.preventDefault(); set(i, size[i] + sign * step); save(); }
+    };
+    return bar;
+  };
+  paint();
+  grid.append(
+    h('div', { class: 'adv-col' }, left.filter(Boolean)), handle(0),
+    h('div', { class: 'adv-col' }, mid.filter(Boolean)), handle(1),
     h('div', { class: 'adv-col' }, h('div', { class: 'adv-tabs' }, buttons.map(x => x[2])), body));
+  return grid;
 }
 
 function viewAdventure(main) {
