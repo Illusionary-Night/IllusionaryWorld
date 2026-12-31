@@ -19,10 +19,12 @@ const guesses = require('./lib/guesses');
 const clock = require('./lib/clock');
 const dice = require('./lib/dice');
 const playermap = require('./lib/playermap');
+const guard = require('./lib/guard');
+const api = require('./lib/api');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2), local = args.includes('--local');
 const [cmd, a, b, c] = args.filter(x => !x.startsWith('--'));
-const read = p => { try { return fs.readFileSync(path.join(root, p), 'utf8').trim(); } catch { return ''; } };
+const call = api(local);
 
 // 依世界紀事的跨線紀錄，更新各角色的「迴響」
 async function syncEchoes() {
@@ -56,15 +58,6 @@ async function syncMap() {
   }
 }
 
-async function call(body) {
-  const url = local ? 'http://127.0.0.1:4750/api' : JSON.parse(read('game/config.json') || '{}').endpoint;
-  const key = local ? 'local-key' : read('game/admin.key');
-  if (!url || !key) throw new Error('缺 game/config.json 的 endpoint 或 game/admin.key，見 game/設定步驟.md');
-  const res = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, key }) }).then(r => r.json());
-  if (!res.ok) throw new Error(res.error);
-  return res;
-}
-
 (async () => {
   if (cmd === 'roll') {
     if (!a || !b) throw new Error('用法：' + dice.usageText);
@@ -93,6 +86,8 @@ async function call(body) {
       // 據點帳本的餘額照伺服器上原本的帳算，不手算
       const me = (await call({ op: 'overview' })).players.find(x => x.player.id === file.id);
       if (!me) throw new Error('找不到角色 ' + file.id);
+      const moved = local && !process.env.GAME_DATA ? [] : guard.check(file.id, me.player.state);
+      if (moved.length && !args.includes('--force')) throw new Error(`伺服器上的狀態和上次發布後不一樣（${moved.join('、')}），先查清楚；確定沒問題用 node scripts/settle.js accept ${file.id}`);
       // 天數：結算檔寫 days（沒寫就看帳本的 days，再沒有算 1 天）
       const days = file.days ?? file.state.base?.days ?? 1;
       file.state.clock = clock.next(me.player.state.clock, me.story.length + 1, days);
@@ -103,6 +98,7 @@ async function call(body) {
       if (list) file.state.guesses = list;
     }
     const res = await call({ ...file, op: 'publish' });
+    if (file.state && (!local || process.env.GAME_DATA)) guard.save(file.id, file.state);
     if (!local) trail.record(file.id, file.id, file.state?.clock?.now ?? res.day, file.place);
     worldlog.sort();
     console.log(`已發布第 ${res.day} 天`);
@@ -131,7 +127,10 @@ async function call(body) {
   } else if (cmd === 'map') {
     await syncMap();
   } else if (cmd === 'patch' && a) {
-    await call({ ...JSON.parse(fs.readFileSync(a, 'utf8')), op: 'patch' });
+    const patch = JSON.parse(fs.readFileSync(a, 'utf8'));
+    await call({ ...patch, op: 'patch' });
+    // 手動補狀態後重記快照，下次發布才不會誤判倒退
+    if (!local || process.env.GAME_DATA) guard.save(patch.id, (await call({ op: 'overview' })).players.find(x => x.player.id === patch.id).player.state);
     console.log('已更新角色狀態');
   } else console.log('用法：node scripts/game.js pull|wait|roll|publish|patch|answer|novel|echoes（說明見檔案開頭）');
 })().catch(e => { console.error(e.message); process.exitCode = 1; });

@@ -1,0 +1,93 @@
+// 固定結算工具。自動結算的 Claude 只能用這支和擲骰。
+//   node scripts/settle.js context <角色id>      印出結算需要的資料（精簡版）
+//   node scripts/settle.js apply <結算.json>      檢查、套用、發布、記筆記與紀事
+//   node scripts/settle.js answer <回答.json>     回覆玩家提問 { id, n, answer }
+//   node scripts/settle.js pause|resume [角色id|all] [原因]   維護時暫停、恢復
+//   node scripts/settle.js accept <角色id>        確認伺服器上的狀態是對的，重記快照
+//   node scripts/settle.js issues                 列出最近的結算問題
+// 加 --local 改連本機試玩伺服器。結算檔格式見 game/自動結算.md。
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const api = require('./lib/api'), data = require('./lib/data'), guard = require('./lib/guard'), issues = require('./lib/issues');
+const { apply } = require('./lib/apply');
+const args = process.argv.slice(2), local = args.includes('--local'), call = api(local);
+const [cmd, a, ...rest] = args.filter(x => !x.startsWith('--'));
+const tail = (file, n) => { try { return fs.readFileSync(file, 'utf8').replace(/\r/g, '').split('\n').filter(Boolean).slice(-n); } catch { return []; } };
+const find = async id => {
+  const x = (await call({ op: 'overview' })).players.find(x => x.player.id === id);
+  if (!x) throw new Error('找不到角色 ' + id);
+  return x;
+};
+
+// 要人處理的事：暫停該角色、記下來、通知管理者。其他角色照常
+async function hold(id, what) {
+  issues.pause(id, what);
+  issues.add({ id, kind: '暫停', what, handled: '已暫停這個角色' });
+  await call({ op: 'alert', message: `${id} 已暫停結算：${what}` }).catch(e => console.error('通知失敗：' + e.message));
+}
+
+async function publish(file) {
+  const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (issues.isPaused(r.id)) throw new Error(r.id + ' 暫停中');
+  const me = await find(r.id);
+  if (!me.action || me.action.sent !== r.sent) throw new Error('沒有對應的待結算行動（可能玩家改了行動，重新讀 context）');
+  const moved = guard.check(r.id, me.player.state);
+  if (moved.length) {
+    await hold(r.id, `伺服器上的狀態和上次發布後不一樣（${moved.join('、')}）`);
+    process.exitCode = 3;
+    return;
+  }
+  const state = apply(me.player.state, r, me.story.length + 1);
+  const out = data.file('收件', `發布-${r.id}.json`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, JSON.stringify({ id: r.id, sent: r.sent, days: r.days, title: r.title, place: r.place, text: r.text, report: r.report, state }));
+  try {
+    execFileSync(process.execPath, [path.join(__dirname, 'game.js'), 'publish', out, ...(local ? ['--local'] : [])], { stdio: 'inherit' });
+  } catch (e) {
+    // 劇情可能已經發出去、只有後面的步驟失敗；看伺服器上有沒有多一篇
+    const after = await find(r.id).catch(() => null);
+    if (!after || after.story.length === me.story.length) { await hold(r.id, '發布失敗'); process.exitCode = 3; return; }
+    issues.add({ id: r.id, kind: '發布後步驟失敗', what: '劇情已發布，迴響、足跡或地圖可能沒更新', handled: '照常繼續' });
+  }
+  try { execFileSync(process.execPath, [path.join(__dirname, 'game.js'), 'echoes', ...(local ? ['--local'] : [])], { stdio: 'inherit' }); }
+  catch { issues.add({ id: r.id, kind: '發布後步驟失敗', what: '迴響沒更新', handled: '照常繼續' }); }
+  const after = await find(r.id), day = after.player.state.clock?.now ?? after.story.length;
+  if (r.gm) fs.appendFileSync(data.file(`筆記-${r.id}.md`), `- 第 ${after.story.length} 次（故事第 ${day} 天）：${r.gm}\n`);
+  if (r.chronicle) {
+    const c = r.chronicle, cell = v => String(v || '').replace(/[｜\n]/g, '、');
+    fs.appendFileSync(data.file('世界紀事.md'), `- 第 ${day} 天｜${cell(c.place || r.place)}｜${cell(c.what)}｜${cell(c.seen)}｜${after.player.name}\n`);
+  }
+  for (const i of r.issues || []) issues.add({ id: r.id, kind: i.kind, what: i.what, handled: i.handled });
+  if (state.health === '死亡') {
+    issues.add({ id: r.id, kind: '角色死亡', what: r.title, handled: '已照常發布' });
+    await call({ op: 'alert', message: `${after.player.name} 在這次結算死亡` }).catch(e => console.error('通知失敗：' + e.message));
+  }
+  fs.rmSync(out, { force: true });
+}
+
+async function context(id) {
+  const x = await find(id), { player: p, action: ac, story } = x;
+  const { map: _m, trail: _t, echoes, standingHints: _s, ...state } = p.state;
+  // 做完的研究不帶紀錄，劇情只帶兩篇，免得每次讀一大包
+  if (state.research) state.research = state.research.map(({ log, ...r }) => r.stage >= 3 ? r : { ...r, log });
+  console.log(JSON.stringify({
+    player: { id: p.id, name: p.name, look: p.look, motive: p.motive, focus: p.focus, standing: p.standing },
+    action: ac, state, echoes: (echoes || []).slice(-6),
+    story: story.slice(-2).map(s => ({ day: s.day, title: s.title, text: s.text, report: s.report })),
+    notes: tail(data.file(`筆記-${id}.md`), 40),
+    chronicle: tail(data.file('世界紀事.md'), 25),
+  }, null, 1));
+}
+
+(async () => {
+  if (cmd === 'context' && a) await context(a);
+  else if (cmd === 'apply' && a) await publish(a);
+  else if (cmd === 'answer' && a) {
+    const r = JSON.parse(fs.readFileSync(a, 'utf8'));
+    await call({ op: 'answer', id: r.id, n: r.n, answer: r.answer });
+    console.log('已回覆');
+  } else if (cmd === 'pause') { issues.pause(a || 'all', rest.join(' ')); console.log('已暫停 ' + (a || 'all')); }
+  else if (cmd === 'resume') { issues.resume(a || 'all'); console.log('已恢復 ' + (a || 'all')); }
+  else if (cmd === 'accept' && a) { guard.save(a, (await find(a)).player.state); console.log('已重記 ' + a + ' 的快照'); }
+  else if (cmd === 'issues') console.log(issues.list().slice(-30).map(i => `${i.at}｜${i.id}｜${i.kind}｜${i.what}｜${i.handled || ''}`).join('\n') || '沒有');
+  else console.log('用法：node scripts/settle.js context|apply|answer|pause|resume|accept|issues（說明見檔案開頭）');
+})().catch(e => { console.error(e.message); process.exitCode = 1; });

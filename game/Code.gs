@@ -25,7 +25,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, archive: opArchive, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, archive: opArchive, alert: opAlert, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -332,6 +332,15 @@ function send(content, allowed) {
 // parse 空陣列：角色名裡就算寫了 @everyone 也不會標到人
 function notify(message, userId) {
   return send((userId ? '<@' + userId + '> ' : '') + message, { parse: [], users: userId ? [userId] : [] });
+}
+
+// 結算主機回報要人處理的事。標記「指令碼屬性」DISCORD_ADMIN（使用者 ID），沒設定就只發訊息
+function opAlert(q) {
+  admin(q);
+  var who = String(PropertiesService.getScriptProperties().getProperty('DISCORD_ADMIN') || '').trim();
+  var message = text(q.message, 500);
+  if (!message) throw new Error('沒有內容');
+  return { ok: true, sent: notify(message, /^\d{15,22}$/.test(who) ? who : '') };
 }
 
 // 主持人上線、下線時標記身分組。身分組 ID 放在「指令碼屬性」DISCORD_ROLE，沒設定就只發訊息不標人

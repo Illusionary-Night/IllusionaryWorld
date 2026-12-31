@@ -1,6 +1,6 @@
 // 世界紀事（game/結算/世界紀事.md）：每行「- 第 N 天｜地點｜發生了什麼｜旁人看得到什麼｜來自誰｜（跨線）進入或改寫 ○○ 第 n 天」
 const fs = require('fs'), path = require('path');
-const file = path.join(__dirname, '..', '..', 'game', '結算', '世界紀事.md');
+const file = require('./data').file('世界紀事.md');
 const LINE = /^- 第 (\d+) 天｜/;
 
 function read() {
