@@ -101,6 +101,38 @@ async function advApi(body) {
   return res;
 }
 
+// 電腦版寬螢幕分三欄：左邊狀態、中間劇情與行動、右邊資料分頁
+const ADV_WIDE = window.matchMedia('(min-width:1100px)');
+ADV_WIDE.addEventListener('change', () => { const w = document.querySelector('.wrap.adv'); if (w) advDraw(w); });
+
+function advColumns(left, mid, tabs) {
+  const panes = tabs.filter(x => x[1]);
+  let pick = advStore.get('tab');
+  if (!panes.some(x => x[0] === pick)) pick = panes[0]?.[0];
+  const body = h('div', { class: 'adv-tab-body' });
+  const buttons = panes.map(([name, node]) => {
+    // 分頁裡一律攤開，不改動手機版記住的收合狀態
+    if (node.tagName === 'DETAILS') { node.ontoggle = null; node.open = true; node.classList.add('adv-pane'); }
+    body.append(node);
+    const b = h('button', { type: 'button', class: 'adv-tab' + (node.classList.contains('adv-fresh') ? ' fresh' : ''), onclick: () => show(name) }, name);
+    return [name, node, b];
+  });
+  const show = name => {
+    advStore.set('tab', name);
+    for (const [n, node, b] of buttons) {
+      node.style.display = n === name ? '' : 'none';
+      b.classList.toggle('on', n === name);
+      // 迴響看過就取消標記
+      if (n === name && node.classList.contains('adv-fresh')) { node.querySelector('summary').dispatchEvent(new Event('click')); b.classList.remove('fresh'); }
+    }
+  };
+  if (pick) show(pick);
+  return h('div', { class: 'adv-cols' },
+    h('div', { class: 'adv-col' }, left.filter(Boolean)),
+    h('div', { class: 'adv-col' }, mid.filter(Boolean)),
+    h('div', { class: 'adv-col' }, h('div', { class: 'adv-tabs' }, buttons.map(x => x[2])), body));
+}
+
 function viewAdventure(main) {
   const wrap = h('div', { class: 'wrap home adv' });
   main.append(h('div', { class: 'page' }, wrap));
@@ -123,13 +155,16 @@ async function advDraw(wrap, notice) {
       h('button', { onclick: () => advDraw(wrap) }, '重新讀取'));
     return;
   }
-  wrap.replaceChildren(...[
+  const wide = ADV_WIDE.matches && !!s.me && s.me.state.health !== '死亡';
+  wrap.classList.toggle('wide', wide);
+  const head = [
     h('div', { class: 'adv-head' }, h('h1', {}, '冒險'), advStatus(s)),
-    h('p', { class: 'lead' }, '寫下角色今天想做什麼，結算後看發生了什麼，再決定下一天。'),
-    advHelp(!s.me || s.day === 1),
+    wide ? null : h('p', { class: 'lead' }, '寫下角色今天想做什麼，結算後看發生了什麼，再決定下一天。'),
+    advHelp(!wide && (!s.me || s.day === 1)),
     notice || bad ? h('p', { class: 'adv-note' }, notice || bad) : null,
-    ...(s.me ? advMine(wrap, s) : advJoin(wrap, s)),
-  ].filter(Boolean));
+  ];
+  const body = s.me ? advMine(wrap, s, wide) : advJoin(wrap, s);
+  wrap.replaceChildren(...(wide ? [advColumns([...head, ...body.left], body.mid, body.tabs)] : [...head, ...body].filter(Boolean)));
   if (s.me && (s.action || advOpenQuestions(s))) advWatch(wrap, s);
 }
 
@@ -388,7 +423,7 @@ function advPortrait(at) {
   return [link, pick, note];
 }
 
-function advMine(wrap, s) {
+function advMine(wrap, s, wide) {
   const me = s.me, st = me.state;
   advClock = st.clock || null;
   const today = st.clock?.now ?? s.day - 1;
@@ -553,9 +588,8 @@ function advMine(wrap, s) {
     h('button', { onclick: () => { advStore.set('code', ''); advDraw(wrap); } }, '建立新角色'),
   ].filter(Boolean);
 
-  return [
-    ...advStory(s),
-    advAsk(wrap, s),
+  const story = [...advStory(s), advAsk(wrap, s)];
+  const who = [
     h('h2', {}, me.name),
     line('狀態', h('b', {}, st.health)),
     line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 5 - st.mana)))),
@@ -574,20 +608,26 @@ function advMine(wrap, s) {
       : h('span', { class: 'muted' }, '還沒有')),
     st.observe.length ? h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '觀察中'), st.observe.map(x =>
       advTip(`${x.concept} ${x.count}/3`, x.desc || '反覆觀察同一種現象。', h('span', { class: 'adv-trait' }, `再觀察 ${3 - x.count} 次可以得到這個概念。`)))) : null,
-    advProfile(wrap, me, st, s.v >= 5),
-    advEchoes(me.id, st.echoes),
-    advTrail(st.trail, today + 1),
-    advMap(st.map),
-    advBase(st.base),
-    advBag(st.bag, st.store),
-    advResearch(st.research, tryIt, shelf('research')),
-    advGuesses(st.guesses, tryIt, text => addPlan('把猜想立為研究課題：' + text), shelf('guess')),
-    advWords(me.id, st.words),
-    advRecipes(st.recipes),
-    advNotes(st.note),
-    advBonds(st, today + 1),
+  ];
+  const sheets = [
+    ['研究', advResearch(st.research, tryIt, shelf('research'))],
+    ['猜想', advGuesses(st.guesses, tryIt, text => addPlan('把猜想立為研究課題：' + text), shelf('guess'))],
+    ['人物', advBonds(st, today + 1)],
+    ['筆記', advNotes(st.note)],
+    ['背包', advBag(st.bag, st.store)],
+    ['據點', advBase(st.base)],
+    ['地圖', advMap(st.map)],
+    ['足跡', advTrail(st.trail, today + 1)],
+    ['迴響', advEchoes(me.id, st.echoes)],
+    ['詞彙', advWords(me.id, st.words)],
+    ['方子', advRecipes(st.recipes)],
+    ['檔案', advProfile(wrap, me, st, s.v >= 5)],
+  ];
+  const remind = [
     advClocks(st.ask),
     st.ask?.some(x => !x.startsWith('鐘｜')) ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.filter(x => !x.startsWith('鐘｜')).map(x => h('li', {}, x)))) : null,
+  ];
+  const action = [
     h('h2', {}, `下一步行動（目前第 ${today} 天）` + (s.action ? '（已送出，等主持人結算）' : '')),
     h('p', {}, h('b', {}, '懶得寫？只填「今天想達成什麼」就能送出'), '，怎麼做由角色照性格和固定準則決定。'),
     h('p', { class: 'muted' }, '寫大意就好，劇情會依你的意圖發展，不一定照字面。吃飯、過夜、包紮這類常識角色會自己處理，不用寫。'),
@@ -600,9 +640,9 @@ function advMine(wrap, s) {
     ...fields,
     ...extras.filter(x => x.kind === 'daily').map(x => x.node),
     blocks.ifs,
-    fixedBox,
-    ...extras.filter(x => x.kind === 'kept').map(x => x.node),
-    combatBox,
+  ];
+  const fixed = [fixedBox, ...extras.filter(x => x.kind === 'kept').map(x => x.node), combatBox].filter(Boolean);
+  const send = [
     advForm(s.action ? '更新行動' : '送出行動', async () => {
       const body = { op: 'submit', code: advStore.get('code') };
       for (const [k, [box]] of Object.entries(inputs)) body[k] = box.value;
@@ -632,7 +672,15 @@ function advMine(wrap, s) {
     h('p', { class: 'foot-note' }, `角色代碼 ${advStore.get('code')}（換裝置要用，請抄下來）　`,
       h('a', { class: 'more', onclick: () => { advStore.set('code', ''); advDraw(wrap); } }, '換角色'),
       s.v >= 7 ? ['　', ...advPortrait(s.portraitAt)] : null),
-  ].filter(Boolean);
+  ];
+  if (wide) return {
+    left: [...who, ...remind],
+    mid: [...story, ...action, ...send],
+    tabs: [...sheets, ['準則', h('div', {}, h('p', { class: 'muted' }, '改完按中欄的「送出行動」一起存。'), fixed)]],
+  };
+  // 手機與窄螢幕照原本的單欄順序
+  const folds = ['檔案', '迴響', '足跡', '地圖', '據點', '背包', '研究', '猜想', '詞彙', '方子', '筆記', '人物'].map(n => sheets.find(x => x[0] === n)[1]);
+  return [...story, ...who, ...folds, ...remind, ...action, ...fixed, ...send].filter(Boolean);
 }
 
 // 地圖：只畫走過（實心）和聽過（空心、虛線）的地方；點地點看從那裡能去哪
