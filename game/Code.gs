@@ -169,9 +169,10 @@ function opPull(q) {
   admin(q);
   var props = PropertiesService.getScriptProperties();
   props.setProperty('GM_SEEN', String(Date.now()));
-  if (props.getProperty('GM_ONLINE') !== '1') {
-    props.setProperty('GM_ONLINE', '1');
-    notifyRole('主持人上線了，送出的行動會開始結算。');
+  // 發成功才記成上線；被 Discord 擋下就留著，隔一分鐘的下一次讀取再試
+  if (props.getProperty('GM_ONLINE') !== '1' && Date.now() - (Number(props.getProperty('GM_TRIED')) || 0) > 60 * 1000) {
+    props.setProperty('GM_TRIED', String(Date.now()));
+    if (notifyRole('主持人上線了，送出的行動會開始結算。')) props.setProperty('GM_ONLINE', '1');
   }
   var db = load();
   return {
@@ -331,8 +332,8 @@ function gmWatch() {
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('GM_ONLINE') !== '1') return;
   if (Date.now() - (Number(props.getProperty('GM_SEEN')) || 0) < 20 * 60 * 1000) return;
-  props.setProperty('GM_ONLINE', '0');
-  notifyRole('主持人下線了。行動照樣可以送，回來就結算。');
+  // 同上：沒發出去就等五分鐘後再試
+  if (notifyRole('主持人下線了。行動照樣可以送，回來就結算。')) props.setProperty('GM_ONLINE', '0');
 }
 
 // 在編輯器裡手動執行一次：建立每 5 分鐘檢查一次的觸發條件
