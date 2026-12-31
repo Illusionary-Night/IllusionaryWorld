@@ -394,7 +394,20 @@ function advMine(wrap, s) {
   const last = s.last && !s.action ? s.last : null;
   const ifsText = list => list.map(x => `如果${x.cond}，${x.then}`).join('\n');
   const again = (value, fill) => value?.length ? h('button', { class: 'ghost', type: 'button', title: Array.isArray(value) ? ifsText(value) : value, onclick: () => fill(value) }, '沿用昨天') : null;
-  // 每一欄各自挑建議：列出有填這一欄的那幾組，點了直接換掉這一欄
+  // 點建議、沿用昨天都是接在已寫的後面，不蓋掉；重複的不加，超過欄位字數就不加
+  const addTo = (box, draft, text) => {
+    const now = box.value.trim();
+    if (!text || now.includes(text)) return;
+    const next = now ? now + '\n' + text : text;
+    if (next.length > (box.maxLength > 0 ? box.maxLength : 1500)) return;
+    box.value = next; advStore.set(draft, next);
+  };
+  const addIfs = list => {
+    const now = ifs.value();
+    const fresh = (list || []).filter(x => !now.some(y => y.cond === x.cond && y.then === x.then));
+    if (fresh.length) ifs.fill([...now, ...fresh].slice(0, 8));
+  };
+  // 每一欄各自挑建議：列出有填這一欄的那幾組
   const picks = (k, fill) => h('div', { class: 'adv-line adv-picks' }, again(last?.[k], fill), h('span', {}, '建議：'),
     ...hints.filter(o => o[k]?.length).map(o => h('button', { class: 'ghost', type: 'button', title: k === 'ifs' ? ifsText(o.ifs) : o[k], onclick: () => fill(o[k]) }, o.label)));
   const fields = ADV_FIELDS.map(([k, label]) => {
@@ -402,7 +415,7 @@ function advMine(wrap, s) {
     const box = h('textarea', { rows: k === 'plan' ? 4 : 2, placeholder: sample[k] ? '例如：' + sample[k] : '', maxlength: 1500, oninput: e => advStore.set(draft, e.target.value) });
     box.value = advStore.get(draft) || s.action?.[k] || '';
     inputs[k] = [box, draft];
-    return h('div', {}, advLabel(label, box), picks(k, v => { box.value = v; advStore.set(draft, v); }));
+    return h('div', {}, advLabel(label, box), picks(k, v => addTo(box, draft, v)));
   });
   const ifs = advIfs(`draft:${me.id}:${s.day}:ifs`, s.action?.ifs || [], '今天的「如果」（選填，沒發生就略過）', sample.ifs?.[0]);
 
@@ -431,9 +444,9 @@ function advMine(wrap, s) {
   const apply = o => {
     // 收起來的欄位不帶入，免得送出看不到的內容
     const skip = k => blocks[k]?.hidden;
-    for (const [k, [box, draft]] of Object.entries(inputs)) if (!skip(k)) { box.value = o[k] || ''; advStore.set(draft, box.value); }
+    for (const [k, [box, draft]] of Object.entries(inputs)) if (!skip(k)) addTo(box, draft, o[k]);
     // 建議帶了還沒開放的欄位（新用法）時讓它露出來，不要默默丟掉
-    for (const [k, [box]] of Object.entries(inputs)) if (skip(k) && locked(k) && o[k]) { box.value = o[k]; advStore.set(inputs[k][1], o[k]); }
+    for (const [k, [box]] of Object.entries(inputs)) if (skip(k) && locked(k) && o[k]) addTo(box, inputs[k][1], o[k]);
     applyShown();
   };
   const ideas = h('div', { class: 'adv-line' }, h('span', {}, '沒靈感？帶入大方向（「如果」自己決定）：'), hints.map(o => h('button', { class: 'ghost', onclick: () => apply(o) }, o.label)));
@@ -468,7 +481,7 @@ function advMine(wrap, s) {
   const orders = advIfs(`draft:${me.id}:standing:combat`, combat.ifs || [], '戰鬥指令（由上往下優先）', { cond: '敵人動作很慢', then: '繞到背後，不從正面打' });
 
   blocks.experiment = fields[2];
-  blocks.ifs = h('div', {}, ifs.node, picks('ifs', v => ifs.fill(v)));
+  blocks.ifs = h('div', {}, ifs.node, picks('ifs', addIfs));
   const tips = { ...ADV_STANDING, ...st.standingHints };
   const chips = (items, label, pick) => h('div', { class: 'adv-line adv-picks' }, h('span', {}, '加一條：'),
     items.map(x => h('button', { class: 'ghost', type: 'button', title: x.then ? `如果${x.cond}，${x.then}` : x, onclick: () => pick(x) }, label(x))));
