@@ -1,7 +1,7 @@
 // 冒險結算工具。
 //   node scripts/game.js pull                取出待結算的行動
 //   node scripts/game.js wait                等到有人交行動，印出後結束
-//   node scripts/game.js roll [人] [加值]     擲 2d6
+//   node scripts/game.js roll <角色> <說明> --招=<招式|無> [--弱點]   擲 2d6，加值照角色資料算
 //   node scripts/game.js publish <檔案.json>  發布劇情與角色狀態
 //   node scripts/game.js patch <檔案.json>    不等行動，只補角色狀態的欄位 { id, patch }
 //   node scripts/game.js answer <檔案.json>  回覆玩家的提問 { id, n, answer }
@@ -16,6 +16,7 @@ const actionlog = require('./lib/actionlog');
 const trail = require('./lib/trail');
 const ledger = require('./lib/ledger');
 const guesses = require('./lib/guesses');
+const dice = require('./lib/dice');
 const playermap = require('./lib/playermap');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2), local = args.includes('--local');
@@ -65,8 +66,14 @@ async function call(body) {
 
 (async () => {
   if (cmd === 'roll') {
-    const d = [1, 2].map(() => require('crypto').randomInt(1, 7)), bonus = Number(b) || 0, total = d[0] + d[1] + bonus;
-    console.log(`${a || ''} ${d[0]}+${d[1]}${bonus ? (bonus > 0 ? '+' : '') + bonus : ''} = ${total} ${total >= 10 ? '成功' : total >= 7 ? '成功，有代價' : '沒成'}`.trim());
+    if (!a || !b) throw new Error('用法：' + dice.usageText);
+    const flag = args.find(x => x.startsWith('--招='));
+    const used = dice.parseSkills(flag?.slice('--招='.length));
+    const who = (await call({ op: 'overview' })).players.find(x => x.player.id === a || x.player.name === a);
+    if (!who) throw new Error('找不到角色：' + a);
+    const extra = dice.bonus(who.player.state || {}, used, args.includes('--弱點'));
+    const d = [1, 2].map(() => require('crypto').randomInt(1, 7));
+    console.log(`${who.player.name}｜${dice.format(b, d, extra)}`);
   } else if (cmd === 'pull') {
     const res = await call({ op: 'pull' });
     if (!local) actionlog.save(res.waiting);
