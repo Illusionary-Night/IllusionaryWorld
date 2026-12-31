@@ -108,6 +108,7 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv-map-svg .spot.on text { font-weight:700; }
 .adv-research { border-bottom:1px solid var(--line); padding:8px 0 10px; }
 .adv-research p { margin:4px 0; }
+.adv-research button, .adv-fold li button { margin:2px 6px 0 0; }
 .adv-research-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
 .adv-stages { display:flex; gap:4px; font-size:12px; }
 .adv-stages span { padding:2px 8px; border:1px solid var(--line); border-radius:99px; color:var(--muted); }

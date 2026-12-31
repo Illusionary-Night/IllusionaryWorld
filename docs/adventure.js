@@ -447,6 +447,21 @@ function advMine(wrap, s) {
     box.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
+  // 打算欄：加一句，接在已寫的後面
+  const addPlan = text => {
+    const [box, draft] = inputs.plan;
+    addTo(box, draft, text);
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  const shelf = kind => ({
+    keys: me.archive?.[kind] || [],
+    build: addPlan,
+    set: s.v >= 9 ? async (key, on) => {
+      try { await advApi({ op: 'archive', code: advStore.get('code'), kind, key, on }); advDraw(wrap, on ? '收起來了，在「已歸檔」裡。' : '拿回來了。'); }
+      catch (e) { advDraw(wrap, e.message); }
+    } : null,
+  });
+
   const apply = o => {
     // 收起來的欄位不帶入，免得送出看不到的內容
     const skip = k => blocks[k]?.hidden;
@@ -565,13 +580,8 @@ function advMine(wrap, s) {
     advMap(st.map),
     advBase(st.base),
     advBag(st.bag, st.store),
-    advResearch(st.research, tryIt),
-    advGuesses(st.guesses, tryIt, text => {
-      const [box, draft] = inputs.plan, line = '把猜想立為研究課題：' + text;
-      if (!box.value.includes(line)) box.value = box.value.trim() ? box.value.trim() + '\n' + line : line;
-      advStore.set(draft, box.value);
-      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }),
+    advResearch(st.research, tryIt, shelf('research')),
+    advGuesses(st.guesses, tryIt, text => addPlan('把猜想立為研究課題：' + text), shelf('guess')),
     advWords(me.id, st.words),
     advRecipes(st.recipes),
     advNotes(st.note),
@@ -681,31 +691,45 @@ function advBase(base) {
 
 // 研究：大型課題分原理、雛形、實用三段。state.research＝[{ title, stage（完成幾段 0～3）, now, need, how, log:[{day,text}] }]
 const ADV_STAGES = ['原理', '雛形', '實用'];
-function advResearch(list, tryIt) {
+// shelf＝{ keys: 玩家手動收起的, set(key, on), build(text): 把一句話加進打算欄 }；set 是 null 代表後端還不支援手動收
+function advResearch(list, tryIt, shelf) {
   if (!list?.length) return null;
-  const card = x => h('div', { class: 'adv-research' },
-    h('div', { class: 'adv-research-head' }, h('b', {}, x.title),
-      h('span', { class: 'adv-stages' }, ADV_STAGES.map((name, i) => h('span', { class: i < x.stage ? 'done' : i === x.stage ? 'doing' : '' }, name)))),
+  const done = x => x.stage >= 3, kept = x => !done(x) && shelf.keys.includes(x.title);
+  const stages = x => h('span', { class: 'adv-stages' }, ADV_STAGES.map((name, i) => h('span', { class: i < x.stage ? 'done' : i === x.stage ? 'doing' : '' }, name)));
+  const body = x => [
     x.now ? h('p', {}, h('span', { class: 'muted' }, '現在能用　'), x.now) : null,
-    x.need ? h('p', {}, h('span', { class: 'muted' }, '還缺　'), x.need) : null,
+    x.need && !done(x) ? h('p', {}, h('span', { class: 'muted' }, '還缺　'), x.need) : null,
     x.how ? h('p', {}, h('span', { class: 'muted' }, '可以怎麼補　'), x.how) : null,
     x.log?.length ? advFold('research:' + x.title, '研究紀錄', x.log.length + ' 則',
       h('ul', {}, x.log.map(l => h('li', {}, h('b', {}, '第 ' + advDay(l.day) + ' 天'), '　' + l.text)))) : null,
-    x.stage < 3 ? h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.title + (x.need ? '：想補上「' + x.need + '」' : '')) }, '這次研究這個') : null);
-  return advFold('research', '研究', `${list.filter(x => x.stage < 3).length} 項進行中`, list.map(card),
-    h('p', { class: 'muted' }, '按「這次研究這個」會加進「想嘗試的新用法」，送出行動才算。'));
+  ];
+  const card = x => h('div', { class: 'adv-research' },
+    h('div', { class: 'adv-research-head' }, h('b', {}, x.title), stages(x)), body(x),
+    h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.title + (x.need ? '：想補上「' + x.need + '」' : '')) }, '這次研究這個'),
+    shelf.set ? h('button', { class: 'ghost', type: 'button', onclick: () => shelf.set(x.title, true) }, '收起來') : null);
+  const stored = x => advFold('shelved:research:' + x.title, x.title, done(x) ? '已完成' : '收起來的', stages(x), body(x),
+    done(x) ? h('button', { class: 'ghost', type: 'button', onclick: () => shelf.build('以「' + x.title + '」的成果為基礎，立一個新的研究課題：') }, '以此立新課題')
+      : h('button', { class: 'ghost', type: 'button', onclick: () => shelf.set(x.title, false) }, '拿回來'));
+  const open = list.filter(x => !done(x) && !kept(x)), archived = list.filter(x => done(x) || kept(x));
+  return advFold('research', '研究', `${open.length} 項進行中`, open.map(card),
+    open.length ? h('p', { class: 'muted' }, '按「這次研究這個」會加進「想嘗試的新用法」，送出行動才算。') : null,
+    archived.length ? advFold('research-archive', '已歸檔', archived.length + ' 項', archived.map(stored)) : null);
 }
 
 // 猜想本：寫過但還沒驗證的招式猜想。成立、不成立的也留著，免得重複試
-function advGuesses(list, tryIt, promote) {
+function advGuesses(list, tryIt, promote, shelf) {
   if (!list?.length) return null;
-  const done = x => x.status === '成立' || x.status === '不成立';
-  return advFold('guesses', '猜想本', `${list.filter(x => !done(x)).length} 則待驗證`,
-    h('ul', {}, list.slice().reverse().map(x => h('li', {}, h('b', {}, x.status), '　' + x.text,
-      x.need ? h('span', { class: 'muted' }, '　缺：' + x.need) : null,
-      done(x) ? null : h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.text) }, '今天試'),
-      h('button', { class: 'ghost', type: 'button', onclick: () => promote(x.text) }, '立為研究課題')))),
-    h('p', { class: 'muted' }, '按「今天試」會加進「想嘗試的新用法」，送出行動才算。記在這裡不給感悟。'));
+  const done = x => x.status === '成立' || x.status === '不成立', kept = x => !done(x) && shelf.keys.includes(x.text);
+  const btn = (label, onclick) => h('button', { class: 'ghost', type: 'button', onclick }, label);
+  const item = x => h('li', {}, h('b', {}, x.status), '　' + x.text,
+    x.need ? h('span', { class: 'muted' }, (done(x) ? '　' : '　缺：') + x.need) : null,
+    done(x) || kept(x) ? null : btn('今天試', () => tryIt(x.text)),
+    x.status === '不成立' || kept(x) ? null : btn('立為研究課題', () => promote(x.text)),
+    kept(x) ? btn('拿回來', () => shelf.set(x.text, false)) : !done(x) && shelf.set ? btn('收起來', () => shelf.set(x.text, true)) : null);
+  const newest = list.slice().reverse(), open = newest.filter(x => !done(x) && !kept(x)), archived = newest.filter(x => done(x) || kept(x));
+  return advFold('guesses', '猜想本', `${open.length} 則待驗證`,
+    open.length ? [h('ul', {}, open.map(item)), h('p', { class: 'muted' }, '按「今天試」會加進「想嘗試的新用法」，送出行動才算。記在這裡不給感悟。')] : null,
+    archived.length ? advFold('guesses-archive', '已歸檔', archived.length + ' 則', h('ul', {}, archived.map(item))) : null);
 }
 
 // 背包：身上最多 5 件大件；據點倉庫不限

@@ -25,7 +25,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, archive: opArchive, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -73,7 +73,7 @@ function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true, v: 8, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
+  var db = load(), out = { ok: true, v: 9, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
@@ -160,6 +160,19 @@ function opForget(q) {
   if (hit.cat === '名聲') throw new Error('名聲是別人的看法，不能刪');
   c.forgot = c.forgot || {};
   c.forgot[name] = storyOf(db, c.id).length;
+  save(db, 'c:' + c.id, c);
+  return { ok: true };
+}
+
+// 玩家把研究或猜想收起來、拿回來。放在角色資料而不是 state，結算整包換掉 state 時不會被蓋掉
+function opArchive(q) {
+  var db = load(), c = player(db, q.code), kind = String(q.kind), key = text(q.key, 600);
+  if (kind !== 'research' && kind !== 'guess') throw new Error('不認得的種類');
+  if (!key) throw new Error('沒有指定項目');
+  c.archive = c.archive || {};
+  var list = (c.archive[kind] || []).filter(function (x) { return x !== key; });
+  if (q.on) list.push(key);
+  c.archive[kind] = list.slice(-100);
   save(db, 'c:' + c.id, c);
   return { ok: true };
 }
