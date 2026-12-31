@@ -143,7 +143,7 @@ function advWatch(wrap, s) {
     try { now = await advApi({ op: 'state', code: advStore.get('code') }); } catch {}
     if (!wrap.isConnected) return;
     if (now?.gm) wrap.querySelector('.adv-gm')?.replaceWith(advStatus({ ...s, gm: now.gm }));
-    if (now?.story && now.story.length > s.story.length) advDraw(wrap, `第 ${s.day} 天的結果出來了。`);
+    if (now?.story && now.story.length > s.story.length) advDraw(wrap, '新的結果出來了。');
     else if (now && advOpenQuestions(now) < advOpenQuestions(s)) advDraw(wrap, '主持人回覆了你的問題。');
     else advWatch(wrap, s);
   }, 20000);
@@ -188,6 +188,10 @@ function advNotes(note) {
   return advFold('notes', '筆記', `${items.length} 則`, [...groups].map(([kind, list]) =>
     h('section', { class: 'adv-group' }, h('h4', {}, kind), list.map(x => h('p', {}, x)))));
 }
+
+// 故事天數：舊紀錄沒有標籤，照原本的數字
+let advClock = null;
+const advDay = n => advClock?.labels?.[n] ?? n;
 
 // 迴響：自己留下的事被別人遇到了。只說被聽到或看到，不說是誰、在做什麼
 function advEchoes(id, echoes) {
@@ -258,7 +262,7 @@ function advProfile(wrap, me, st, canForget) {
     ['性格', '習慣', '名聲'].map(cat => {
       const list = shown.filter(x => x.cat === cat);
       return list.length ? h('section', { class: 'adv-group' }, h('h4', {}, cat), list.map(x => h('p', {}, h('b', {}, x.name), '　' + x.desc,
-        h('span', { class: 'muted' }, `　第 ${x.days.join('、')} 天`), canForget && cat !== '名聲' ? drop(x) : null))) : null;
+        h('span', { class: 'muted' }, `　第 ${x.days.map(advDay).join('、')} 天`), canForget && cat !== '名聲' ? drop(x) : null))) : null;
     }));
 }
 
@@ -336,7 +340,7 @@ function advNovels(novels) {
 
 function advStory(s) {
   const paras = t => (t || '').split('\n').filter(x => x.trim()).map(x => h('p', {}, x));
-  const entry = x => h('div', { class: 'adv-turn' }, h('h3', {}, `第 ${x.day} 天・${x.title}`), paras(x.text),
+  const entry = x => h('div', { class: 'adv-turn' }, h('h3', {}, `第 ${advDay(x.day)} 天・${x.title}`), paras(x.text),
     x.report ? h('div', { class: 'adv-report' }, h('b', {}, '結算'), paras(x.report)) : null);
   const story = [...s.story].reverse();
   return [
@@ -386,6 +390,8 @@ function advPortrait(at) {
 
 function advMine(wrap, s) {
   const me = s.me, st = me.state;
+  advClock = st.clock || null;
+  const today = st.clock?.now ?? s.day - 1;
   const tags = list => list.length ? list.map(x => h('span', { class: 'chip' }, x)) : h('span', { class: 'muted' }, '還沒有');
   const line = (name, ...kids) => h('div', { class: 'adv-line' }, h('span', { class: 'muted' }, name), ...kids.flat());
 
@@ -512,7 +518,7 @@ function advMine(wrap, s) {
   const locked = k => !advStore.get(allKey) && s.day < (ADV_UNLOCK[ADV_EXTRA.some(x => x[0] === k) ? 'extras' : k] || 1);
   const applyShown = () => { for (const [k, node] of Object.entries(blocks)) node.hidden = (locked(k) && !inputs[k]?.[0].value) || (custom && k !== 'fixed' && !shown.has(k)); };
   applyShown();
-  const tip = s.day <= ADV_TIPS.length && !advStore.get(allKey) ? h('div', { class: 'adv-ask' }, h('b', {}, `新手提示・第 ${s.day} 天`), h('p', {}, ADV_TIPS[s.day - 1]),
+  const tip = s.day <= ADV_TIPS.length && !advStore.get(allKey) ? h('div', { class: 'adv-ask' }, h('b', {}, `新手提示・第 ${s.day} 次行動`), h('p', {}, ADV_TIPS[s.day - 1]),
     h('button', { class: 'ghost', onclick: () => { advStore.set(allKey, '1'); advDraw(wrap); } }, '我會玩了，全部打開')) : null;
   const dcDraft = `draft:${me.id}:standing:discord`;
   const dc = h('input', { type: 'text', inputmode: 'numeric', maxlength: 22, placeholder: '一串數字', oninput: e => advStore.set(dcDraft, e.target.value) });
@@ -555,7 +561,7 @@ function advMine(wrap, s) {
       advTip(`${x.concept} ${x.count}/3`, x.desc || '反覆觀察同一種現象。', h('span', { class: 'adv-trait' }, `再觀察 ${3 - x.count} 次可以得到這個概念。`)))) : null,
     advProfile(wrap, me, st, s.v >= 5),
     advEchoes(me.id, st.echoes),
-    advTrail(st.trail, s.day),
+    advTrail(st.trail, today + 1),
     advMap(st.map),
     advBase(st.base),
     advBag(st.bag, st.store),
@@ -569,10 +575,10 @@ function advMine(wrap, s) {
     advWords(me.id, st.words),
     advRecipes(st.recipes),
     advNotes(st.note),
-    advBonds(st, s.day),
+    advBonds(st, today + 1),
     advClocks(st.ask),
     st.ask?.some(x => !x.startsWith('鐘｜')) ? h('div', { class: 'adv-ask' }, h('b', {}, '主持人提醒'), h('ul', {}, st.ask.filter(x => !x.startsWith('鐘｜')).map(x => h('li', {}, x)))) : null,
-    h('h2', {}, `第 ${s.day} 天的行動` + (s.action ? '（已送出，等主持人結算）' : '')),
+    h('h2', {}, `下一步行動（目前第 ${today} 天）` + (s.action ? '（已送出，等主持人結算）' : '')),
     h('p', {}, h('b', {}, '懶得寫？只填「今天想達成什麼」就能送出'), '，怎麼做由角色照性格和固定準則決定。'),
     h('p', { class: 'muted' }, '寫大意就好，劇情會依你的意圖發展，不一定照字面。吃飯、過夜、包紮這類常識角色會自己處理，不用寫。'),
     h('p', { class: 'muted' }, '一天三個時段（白天兩個、晚上一個），練功、探索、打聽、做工、趕路各佔一個。魔法和武藝都能練。寫超過就照順序做。'),
@@ -611,7 +617,7 @@ function advMine(wrap, s) {
       orders.clearDraft();
       for (const x of extras) advStore.set(x.draft, '');
       advStore.set(dcDraft, '');
-      await advDraw(wrap, `✓ 已收到第 ${s.day} 天的行動。結算前都可以再改，結果出來這頁會自己更新。`);
+      await advDraw(wrap, `✓ 已收到你的行動。結算前都可以再改，結果出來這頁會自己更新。`);
     }),
     h('p', { class: 'foot-note' }, `角色代碼 ${advStore.get('code')}（換裝置要用，請抄下來）　`,
       h('a', { class: 'more', onclick: () => { advStore.set('code', ''); advDraw(wrap); } }, '換角色'),
@@ -670,7 +676,7 @@ function advBase(base) {
     base.lines?.length ? h('ul', {}, base.lines.map(x => h('li', {}, `${x.what}　${money(x.amount)}`))) : null,
     base.staff?.length ? [h('h4', {}, '人手'), h('ul', {}, base.staff.map(x => h('li', {}, `${x.role}　${x.name}　不滿 ${'●'.repeat(x.grudge || 0)}${'○'.repeat(Math.max(0, 3 - (x.grudge || 0)))}`)))] : null,
     base.options?.length ? [h('h4', {}, '錢可以花在哪'), h('ul', {}, base.options.map(x => h('li', {}, h('b', {}, x.name), `　${x.cost}　${x.gain}`))), h('p', { class: 'muted' }, '想做哪一項，寫在今天的行動裡。')] : null,
-    base.log?.length ? [h('h4', {}, '最近的帳'), h('ul', {}, base.log.slice().reverse().map(x => h('li', {}, `第 ${x.day} 天　${x.text}`)))] : null);
+    base.log?.length ? [h('h4', {}, '最近的帳'), h('ul', {}, base.log.slice().reverse().map(x => h('li', {}, `第 ${advDay(x.day)} 天　${x.text}`)))] : null);
 }
 
 // 研究：大型課題分原理、雛形、實用三段。state.research＝[{ title, stage（完成幾段 0～3）, now, need, how, log:[{day,text}] }]
@@ -684,7 +690,7 @@ function advResearch(list, tryIt) {
     x.need ? h('p', {}, h('span', { class: 'muted' }, '還缺　'), x.need) : null,
     x.how ? h('p', {}, h('span', { class: 'muted' }, '可以怎麼補　'), x.how) : null,
     x.log?.length ? advFold('research:' + x.title, '研究紀錄', x.log.length + ' 則',
-      h('ul', {}, x.log.map(l => h('li', {}, h('b', {}, '第 ' + l.day + ' 天'), '　' + l.text)))) : null,
+      h('ul', {}, x.log.map(l => h('li', {}, h('b', {}, '第 ' + advDay(l.day) + ' 天'), '　' + l.text)))) : null,
     x.stage < 3 ? h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.title + (x.need ? '：想補上「' + x.need + '」' : '')) }, '這次研究這個') : null);
   return advFold('research', '研究', `${list.filter(x => x.stage < 3).length} 項進行中`, list.map(card),
     h('p', { class: 'muted' }, '按「這次研究這個」會填進「想嘗試的新用法」，送出行動才算。'));

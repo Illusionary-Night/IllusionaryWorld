@@ -1,3 +1,4 @@
+const clock = require('./clock');
 // 旅人足跡：別人在「你接下來這一天」走到哪裡。地點記在 game/結算/足跡.json（不公開），
 // 只把對齊天數的地點寫進角色資料，看不到別人更後面的事。
 const fs = require('fs'), path = require('path');
@@ -19,9 +20,9 @@ function record(id, name, day, place) {
 // players：overview 的結果。回傳每個角色該看到的內容
 function views(players) {
   const all = read();
-  const done = new Map(players.map(x => [x.player.id, x.story.length]));
+  const done = new Map(players.map(x => [x.player.id, clock.now(x.player.state, x.story.length)]));
   return players.filter(x => all[x.player.id]).map(({ player }) => {
-    const day = done.get(player.id) + 1;
+    const day = done.get(player.id) + 1; // 故事天數
     const label = (id, o) => o.name === id ? players.find(x => x.player.id === id).player.name : o.name;
     const others = Object.entries(all).filter(([id]) => id !== player.id && done.has(id))
       .map(([id, o]) => done.get(id) >= day ? { name: label(id, o), place: at(o.points, day) } : { name: label(id, o), reached: done.get(id) });

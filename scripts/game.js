@@ -16,6 +16,7 @@ const actionlog = require('./lib/actionlog');
 const trail = require('./lib/trail');
 const ledger = require('./lib/ledger');
 const guesses = require('./lib/guesses');
+const clock = require('./lib/clock');
 const dice = require('./lib/dice');
 const playermap = require('./lib/playermap');
 const root = path.join(__dirname, '..');
@@ -92,13 +93,17 @@ async function call(body) {
       // 據點帳本的餘額照伺服器上原本的帳算，不手算
       const me = (await call({ op: 'overview' })).players.find(x => x.player.id === file.id);
       if (!me) throw new Error('找不到角色 ' + file.id);
+      // 天數：結算檔寫 days（沒寫就看帳本的 days，再沒有算 1 天）
+      const days = file.days ?? file.state.base?.days ?? 1;
+      file.state.clock = clock.next(me.player.state.clock, me.story.length + 1, days);
+      if (file.state.base && me.player.state.base) file.state.base.days ??= days;
       const base = ledger.next(me.player.state.base, file.state.base, me.story.length + 1);
       if (base) file.state.base = base; else delete file.state.base;
       const list = guesses.next(me.player.state.guesses, file.state.guesses, me.action, me.story.length + 1);
       if (list) file.state.guesses = list;
     }
     const res = await call({ ...file, op: 'publish' });
-    if (!local) trail.record(file.id, file.id, res.day, file.place);
+    if (!local) trail.record(file.id, file.id, file.state?.clock?.now ?? res.day, file.place);
     worldlog.sort();
     console.log(`已發布第 ${res.day} 天`);
     await syncEchoes();

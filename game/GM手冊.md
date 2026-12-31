@@ -284,6 +284,7 @@
 ## 背包、帳本、地圖（角色頁上的區塊）
 
 - **背包**：`state.bag`＝身上的大件（最多 5 格），`state.store`＝據點倉庫；每件 `{name, note}`，note 寫會不會放壞。整份帶著，有增減就改。
+- **天數**：結算檔寫 `days`＝這次故事裡過了幾天（沒寫算 1，同一天再結算一次寫 0，畫面顯示「第 N 天-2」；有據點的照 `base.days`）。劇情、期限、世界紀事都用故事天數，期限寫「還剩約幾天」要跟它對得上。`state.clock` 由 publish 算，不手寫。
 - **據點帳本**：有據點才寫 `state.base`：`name`、`lines`（每次固定進出，正負數）、`staff`（`{role,name,grudge}`）、`options`（`{name,cost,gain}`），`days`（這次故事裡過了幾天，必填）、`cap`、`stock`／`stockMax`、`helper`，這一次花掉的寫 `spend`、額外收入寫 `extra`（`{what,amount}`），第一次開帳寫 `open`。**不要自己寫 balance**，publish 會照原本的帳算；沒寫 base 也會照舊進帳。據點沒了寫 `"base": null`。
 - **地圖**：publish 後自動更新，照足跡（`place`）加上大家都知道的路。新地點要加進 `game/結算/地圖資料.json`（places 或 alias、roads；別人走出來的路 `common:false`）。note 只寫看得到的樣子，不寫暗線。個別角色聽到的傳聞加在 `known.<id>.heard`。
 

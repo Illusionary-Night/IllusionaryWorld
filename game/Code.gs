@@ -208,7 +208,8 @@ function opPublish(q) {
   if (q.state) { c.value.state = q.state; save(db, 'c:' + id, c.value); }
   a.resolved = true;
   save(db, 'a:' + id, a);
-  notify('「' + c.value.name + '」第 ' + a.day + ' 天的結果出來了。', c.value.discord);
+  var clock = q.state && q.state.clock, label = (clock && clock.labels && clock.labels[a.day]) || a.day;
+  notify('「' + c.value.name + '」第 ' + label + ' 天的結果出來了。', c.value.discord);
   return { ok: true, day: a.day };
 }
 
