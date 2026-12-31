@@ -265,3 +265,10 @@ summary.adv-pill { cursor:pointer; list-style:none; }
 .adv-map-svg .spot.here circle, .adv-map-svg .spot.on circle { stroke:var(--mint); fill:var(--mint); }
 .adv-map-svg .spot.heard.on circle { fill:var(--panel); }
 .adv-map-svg .spot.on text { font-weight:700; }
+.adv-research { border-bottom:1px solid var(--line); padding:8px 0 10px; }
+.adv-research p { margin:4px 0; }
+.adv-research-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.adv-stages { display:flex; gap:4px; font-size:12px; }
+.adv-stages span { padding:2px 8px; border:1px solid var(--line); border-radius:99px; color:var(--muted); }
+.adv-stages span.done { background:var(--mint); border-color:var(--mint); color:var(--panel); }
+.adv-stages span.doing { border-color:var(--mint); color:var(--mint); }

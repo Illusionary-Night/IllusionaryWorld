@@ -416,6 +416,14 @@ function advMine(wrap, s) {
     for (const x of extras) if (x.kind === 'daily') { x.box.value = s.last.extra?.[x.k] || ''; advStore.set(x.draft, x.box.value); }
   } }, '沿用昨天的行動') : null;
 
+  // 研究卡、猜想本的按鈕：填進「想嘗試的新用法」
+  const tryIt = text => {
+    const [box, draft] = inputs.experiment;
+    box.value = text; advStore.set(draft, text);
+    blocks.experiment.hidden = false;
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
   const apply = o => {
     // 收起來的欄位不帶入，免得送出看不到的內容
     const skip = k => blocks[k]?.hidden;
@@ -534,10 +542,11 @@ function advMine(wrap, s) {
     advMap(st.map),
     advBase(st.base),
     advBag(st.bag, st.store),
-    advGuesses(st.guesses, text => {
-      const [box, draft] = inputs.experiment;
-      box.value = text; advStore.set(draft, text);
-      blocks.experiment.hidden = false;
+    advResearch(st.research, tryIt),
+    advGuesses(st.guesses, tryIt, text => {
+      const [box, draft] = inputs.plan, line = '把猜想立為研究課題：' + text;
+      if (!box.value.includes(line)) box.value = box.value.trim() ? box.value.trim() + '\n' + line : line;
+      advStore.set(draft, box.value);
       box.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }),
     advWords(me.id, st.words),
@@ -647,14 +656,32 @@ function advBase(base) {
     base.log?.length ? [h('h4', {}, '最近的帳'), h('ul', {}, base.log.slice().reverse().map(x => h('li', {}, `第 ${x.day} 天　${x.text}`)))] : null);
 }
 
+// 研究：大型課題分原理、雛形、實用三段。state.research＝[{ title, stage（完成幾段 0～3）, now, need, how, log:[{day,text}] }]
+const ADV_STAGES = ['原理', '雛形', '實用'];
+function advResearch(list, tryIt) {
+  if (!list?.length) return null;
+  const card = x => h('div', { class: 'adv-research' },
+    h('div', { class: 'adv-research-head' }, h('b', {}, x.title),
+      h('span', { class: 'adv-stages' }, ADV_STAGES.map((name, i) => h('span', { class: i < x.stage ? 'done' : i === x.stage ? 'doing' : '' }, name)))),
+    x.now ? h('p', {}, h('span', { class: 'muted' }, '現在能用　'), x.now) : null,
+    x.need ? h('p', {}, h('span', { class: 'muted' }, '還缺　'), x.need) : null,
+    x.how ? h('p', {}, h('span', { class: 'muted' }, '可以怎麼補　'), x.how) : null,
+    x.log?.length ? advFold('research:' + x.title, '研究紀錄', x.log.length + ' 則',
+      h('ul', {}, x.log.map(l => h('li', {}, h('b', {}, '第 ' + l.day + ' 天'), '　' + l.text)))) : null,
+    x.stage < 3 ? h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.title + (x.need ? '：想補上「' + x.need + '」' : '')) }, '這次研究這個') : null);
+  return advFold('research', '研究', `${list.filter(x => x.stage < 3).length} 項進行中`, list.map(card),
+    h('p', { class: 'muted' }, '按「這次研究這個」會填進「想嘗試的新用法」，送出行動才算。'));
+}
+
 // 猜想本：寫過但還沒驗證的招式猜想。成立、不成立的也留著，免得重複試
-function advGuesses(list, tryIt) {
+function advGuesses(list, tryIt, promote) {
   if (!list?.length) return null;
   const done = x => x.status === '成立' || x.status === '不成立';
   return advFold('guesses', '猜想本', `${list.filter(x => !done(x)).length} 則待驗證`,
     h('ul', {}, list.slice().reverse().map(x => h('li', {}, h('b', {}, x.status), '　' + x.text,
       x.need ? h('span', { class: 'muted' }, '　缺：' + x.need) : null,
-      done(x) ? null : h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.text) }, '今天試')))),
+      done(x) ? null : h('button', { class: 'ghost', type: 'button', onclick: () => tryIt(x.text) }, '今天試'),
+      h('button', { class: 'ghost', type: 'button', onclick: () => promote(x.text) }, '立為研究課題')))),
     h('p', { class: 'muted' }, '按「今天試」會填進「想嘗試的新用法」，送出行動才算。記在這裡不給感悟。'));
 }
 
