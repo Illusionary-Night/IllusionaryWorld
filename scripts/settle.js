@@ -7,7 +7,7 @@
 //   node scripts/settle.js issues                 列出最近的結算問題
 // 加 --local 改連本機試玩伺服器。結算檔格式見 game/自動結算.md。
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const api = require('./lib/api'), data = require('./lib/data'), worldlog = require('./lib/worldlog'), place = require('./lib/place'), guard = require('./lib/guard'), issues = require('./lib/issues');
+const api = require('./lib/api'), data = require('./lib/data'), worldlog = require('./lib/worldlog'), place = require('./lib/place'), { season } = require('./lib/season'), guard = require('./lib/guard'), issues = require('./lib/issues');
 const { apply } = require('./lib/apply');
 const dice = require('./lib/dice');
 const args = process.argv.slice(2), local = args.includes('--local'), call = api(local);
@@ -93,6 +93,7 @@ async function context(id) {
     story: story.slice(-2).map(s => ({ day: s.day, title: s.title, text: s.text, report: s.report })),
     notes: tail(data.file(`筆記-${id}.md`), 40),
     here: hereOf(id),
+    season: season(p.state.clock?.now ?? story.length, hereOf(id)?.region),
     chronicle: worldlog.relevant(p.name, p.state.clock?.now ?? story.length, hereOf(id), place.locate),
   }, null, 1));
 }
