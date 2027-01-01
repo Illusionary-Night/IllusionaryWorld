@@ -23,7 +23,7 @@ function validate(r) {
 }
 
 // prev：伺服器上原本的狀態
-function apply(prev, r, day, region) {
+function apply(prev, r, day, place) {
   validate(r);
   const state = JSON.parse(JSON.stringify(prev || {}));
   Object.assign(state, r.set || {});
@@ -47,7 +47,7 @@ function apply(prev, r, day, region) {
   if (r.note && state.memo) fail('這個角色的筆記已分三塊，改用 memo');
   if (r.memo) {
     if (state.note && !state.memo) fail('舊筆記還沒搬成三塊，先搬再用 memo');
-    state.memo = applyMemo(state.memo, r.memo, region);
+    state.memo = applyMemo(state.memo, r.memo, place);
   }
   if (r.note) {
     let lines = (state.note || '').split('\n').filter(Boolean);

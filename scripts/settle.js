@@ -41,7 +41,7 @@ async function publish(file) {
   const great = dice.pending(r.id).filter(x => x.total >= 10), given = (r.bonus || []).filter(x => String(x).trim());
   if (given.length < great.length) throw new Error(`有 ${great.length} 次大成功（${great.map(x => x.note).join('、')}），bonus 要各寫一個附加效果`);
   if (given.length) r.report = `${r.report}\n大成功附加效果：${given.join('；')}`;
-  const state = apply(me.player.state, r, me.story.length + 1, place.locate(r.place)?.region);
+  const state = apply(me.player.state, r, me.story.length + 1, place.locate(r.place)?.place);
   const out = data.file('收件', `發布-${r.id}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify({ id: r.id, sent: r.sent, days: r.days, title: r.title, place: r.place, text: r.text, report: r.report, state }));
@@ -105,7 +105,7 @@ async function context(id) {
   // 只改主持讀到的內容，角色資料不動
   if (!process.argv.includes('--full')) {
     slim(state, ac);
-    if (state.memo) { state.memo = forGM(state.memo, hereOf(id)?.region); delete state.note; }
+    if (state.memo) { state.memo = forGM(state.memo, place.near(hereOf(id)?.place)); delete state.note; }
   }
   console.log(JSON.stringify({
     player: { id: p.id, name: p.name, look: p.look, motive: p.motive, focus: p.focus, standing: p.standing },

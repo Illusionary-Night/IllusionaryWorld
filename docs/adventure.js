@@ -246,22 +246,30 @@ function advFold(key, title, count, ...body) {
 }
 
 // 舊筆記：一行一則「類別｜內容」，同類放一起
-// 三塊筆記：身上、手上的事、知道的事（按地區收合）
-function advMemo(memo) {
+// 三塊筆記：身上、手上的事、知道的事（按地區 → 地點收合）
+function advMemo(memo, map) {
   const list = items => items.map(x => h('p', {}, x.replace(/｜/g, '：')));
   const open = memo.todo.filter(t => !t.result), closed = memo.todo.filter(t => t.result);
   const groups = Object.entries(memo.know);
+  const regionOf = place => map?.places?.find(p => p.name === place)?.region || '其他';
+  const byRegion = new Map();
+  for (const [place, v] of groups) if (place !== '通用') byRegion.set(regionOf(place), [...(byRegion.get(regionOf(place)) || []), [place, v]]);
+  const fold = (place, v) => advFold('memo-know:' + place, place, v.length + ' 則', list(v));
   const count = memo.now.length + memo.todo.length + groups.reduce((n, [, v]) => n + v.length, 0);
   const block = (title, body) => h('section', { class: 'adv-group' }, h('h4', {}, title), [body].flat(Infinity));
   return advFold('notes', '筆記', `${count} 則`, [
     memo.now.length ? block('身上', list(memo.now)) : null,
     memo.todo.length ? block('手上的事', [list(open.map(t => t.text)),
       closed.length ? advFold('memo-closed', '已了結', closed.length + ' 件', list(closed.map(t => `${t.text} → ${t.result}`))) : null]) : null,
-    groups.length ? block('知道的事', groups.map(([g, v]) => advFold('memo-know:' + g, g, v.length + ' 則', list(v)))) : null,
+    groups.length ? block('知道的事', [
+      memo.know['通用'] ? fold('通用', memo.know['通用']) : null,
+      [...byRegion].map(([region, places]) => advFold('memo-region:' + region, region,
+        places.reduce((n, [, v]) => n + v.length, 0) + ' 則', places.map(([place, v]) => fold(place, v)))),
+    ]) : null,
   ]);
 }
-function advNotes(note, memo) {
-  if (memo) return advMemo(memo);
+function advNotes(note, memo, map) {
+  if (memo) return advMemo(memo, map);
   if (!note) return null;
   const groups = new Map(), items = note.split('\n').map(x => x.trim()).filter(Boolean);
   for (const item of items) {
@@ -662,7 +670,7 @@ function advMine(wrap, s, wide) {
     ['研究', advResearch(st.research, tryIt, shelf('research'))],
     ['猜想', advGuesses(st.guesses, tryIt, text => addPlan('把猜想立為研究課題：' + text), shelf('guess'))],
     ['人物', advBonds(st, today + 1)],
-    ['筆記', advNotes(st.note, st.memo)],
+    ['筆記', advNotes(st.note, st.memo, st.map)],
     ['背包', advBag(st.bag, st.store)],
     ['據點', advBase(st.base)],
     ['地圖', advMap(st.map)],

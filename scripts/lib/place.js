@@ -23,4 +23,10 @@ function remember(text) {
   return at;
 }
 
-module.exports = { load, locate, remember };
+// 目前地點加上一段路就到的地點
+function near(place, map = load()) {
+  if (!map || !place) return [];
+  return [place, ...map.roads.filter(r => r.a === place || r.b === place).map(r => r.a === place ? r.b : r.a)];
+}
+
+module.exports = { load, locate, near, remember };
