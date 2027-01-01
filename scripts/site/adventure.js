@@ -751,7 +751,7 @@ function advMap(map) {
     for (const [n, g] of Object.entries(nodes)) g.classList.toggle('on', n === name);
     const p = at[name];
     const ways = map.roads.filter(r => r.a === name || r.b === name);
-    side.replaceChildren(h('h3', {}, name, name === map.here ? h('small', {}, '　你在這裡') : null),
+    side.replaceChildren(...[h('h3', {}, name, name === map.here ? h('small', {}, '　你在這裡') : null),
       p.region ? h('p', { class: 'muted' }, '地區：' + p.region) : null,
       h('p', { class: 'muted' }, p.seen ? p.note || '' : '只聽人提過，還沒去過。'),
       p.spots ? h('p', {}, '去過的位置：' + p.spots.join('、')) : null,
@@ -759,7 +759,7 @@ function advMap(map) {
         const to = r.a === name ? r.b : r.a;
         return h('li', {}, h('a', { class: 'more', onclick: () => pick(to) }, to),
           `　${r.days}　水：${r.water}`, r.far ? h('span', { class: 'adv-map-far' }, '冒險遠征') : null, r.seen ? null : h('small', { class: 'muted' }, '　沒走過'));
-      })) : h('p', { class: 'muted' }, '還不知道從這裡能去哪。'));
+      })) : h('p', { class: 'muted' }, '還不知道從這裡能去哪。')].filter(Boolean));
   };
   const svg = s('svg', { viewBox: view.join(' '), class: 'adv-map-svg' },
     ...map.roads.map(r => s('line', { x1: at[r.a].x, y1: at[r.a].y, x2: at[r.b].x, y2: at[r.b].y, class: 'road' + (r.seen ? '' : ' heard') + (r.far ? ' far' : '') })),
