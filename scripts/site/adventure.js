@@ -752,7 +752,9 @@ function advMap(map) {
     const p = at[name];
     const ways = map.roads.filter(r => r.a === name || r.b === name);
     side.replaceChildren(h('h3', {}, name, name === map.here ? h('small', {}, '　你在這裡') : null),
+      p.region ? h('p', { class: 'muted' }, '地區：' + p.region) : null,
       h('p', { class: 'muted' }, p.seen ? p.note || '' : '只聽人提過，還沒去過。'),
+      p.spots ? h('p', {}, '去過的位置：' + p.spots.join('、')) : null,
       ways.length ? h('ul', {}, ways.map(r => {
         const to = r.a === name ? r.b : r.a;
         return h('li', {}, h('a', { class: 'more', onclick: () => pick(to) }, to),
@@ -765,9 +767,19 @@ function advMap(map) {
       s('circle', { cx: p.x, cy: p.y, r: p.name === map.here ? 9 : 6 }),
       s('text', { x: p.x, y: p.y - 13, 'text-anchor': 'middle' }, p.name))));
   pick(map.here && at[map.here] ? map.here : map.places[0].name);
+  // 世界 → 地區 → 地點 → 小位置；只列走過和聽過的
+  const regions = new Map();
+  for (const p of map.places) if (p.region) regions.set(p.region, [...(regions.get(p.region) || []), p]);
+  const tree = [...regions].map(([region, list]) => advFold('map-region:' + region, region,
+    `走過 ${list.filter(p => p.seen).length}／知道 ${list.length}`,
+    h('ul', {}, list.map(p => h('li', {},
+      h('a', { class: 'more', onclick: () => pick(p.name) }, p.name),
+      p.name === map.here ? h('small', {}, '　你在這裡') : p.seen ? null : h('small', { class: 'muted' }, '　聽來的'),
+      p.spots ? h('ul', {}, p.spots.map(x => h('li', { class: 'muted' }, x))) : null)))));
   return advFold('map', '地圖', `走過 ${map.places.filter(p => p.seen).length} 處`,
     h('div', { class: 'adv-map' }, svg, side),
-    h('p', { class: 'muted' }, '實心是走過的，空心虛線是聽來的。天數和水是大概。'));
+    h('p', { class: 'muted' }, '實心是走過的，空心虛線是聽來的。天數和水是大概。'),
+    tree.length ? h('section', { class: 'adv-group' }, h('h4', {}, '世界'), tree) : null);
 }
 
 // 據點帳本：餘額和進出由結算工具算好
