@@ -7,7 +7,7 @@
 //   node scripts/settle.js issues                 列出最近的結算問題
 // 加 --local 改連本機試玩伺服器。結算檔格式見 game/自動結算.md。
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const api = require('./lib/api'), data = require('./lib/data'), worldlog = require('./lib/worldlog'), guard = require('./lib/guard'), issues = require('./lib/issues');
+const api = require('./lib/api'), data = require('./lib/data'), worldlog = require('./lib/worldlog'), place = require('./lib/place'), guard = require('./lib/guard'), issues = require('./lib/issues');
 const { apply } = require('./lib/apply');
 const dice = require('./lib/dice');
 const args = process.argv.slice(2), local = args.includes('--local'), call = api(local);
@@ -59,7 +59,12 @@ async function publish(file) {
   if (r.gm) fs.appendFileSync(data.file(`筆記-${r.id}.md`), `- 第 ${after.story.length} 次（故事第 ${day} 天）：${r.gm}\n`);
   if (r.chronicle) {
     const c = r.chronicle, cell = v => String(v || '').replace(/[｜\n]/g, '、');
-    fs.appendFileSync(data.file('世界紀事.md'), `- 第 ${day} 天｜${cell(c.place || r.place)}｜${cell(c.what)}｜${cell(c.seen)}｜${after.player.name}\n`);
+    const old = worldlog.read(), id = Math.max(0, ...old.map(e => e.id)) + 1, where = cell(c.place || r.place);
+    const level = ['地點', '地區', '世界'].includes(c.level) ? c.level : '地點';
+    const follows = [].concat(c.follows || []).map(v => Number(String(v).replace('#', ''))).filter(f => old.some(e => e.id === f));
+    const link = follows.length ? `｜接:${follows.map(f => '#' + f).join(',')}` : '';
+    fs.appendFileSync(data.file('世界紀事.md'), `- 第 ${day} 天｜${where}｜${cell(c.what)}｜${cell(c.seen)}｜${after.player.name}｜#${id}｜級:${level}${link}\n`);
+    if (!place.remember(where)) issues.add({ id: r.id, kind: '地圖缺地點', what: where, handled: '紀事照記；要補進地圖資料' });
   }
   for (const i of r.issues || []) issues.add({ id: r.id, kind: i.kind, what: i.what, handled: i.handled });
   if (state.health === '死亡') {
@@ -69,10 +74,12 @@ async function publish(file) {
   fs.rmSync(out, { force: true });
 }
 
-// 只給角色當天前後、別人留下的紀事。各角色的天數差很多，拿「最新的」會被走得快的人洗掉
-function chronicleFor(name, day) {
-  return worldlog.read().filter(e => e.who !== name && e.day <= day + 3).slice(-25)
-    .map(e => [`- 第 ${e.day} 天`, e.place, e.what, e.seen, e.who, ...e.cross].join('｜'));
+// 角色現在在哪：足跡最後一個地圖認得的地點
+function hereOf(id) {
+  let feet;
+  try { feet = JSON.parse(fs.readFileSync(data.file('足跡.json'), 'utf8'))[id]?.points || []; } catch { return null; }
+  for (let i = feet.length - 1; i >= 0; i--) { const at = place.locate(feet[i][1]); if (at) return at; }
+  return null;
 }
 
 async function context(id) {
@@ -85,7 +92,8 @@ async function context(id) {
     action: ac, state, echoes: (echoes || []).slice(-6),
     story: story.slice(-2).map(s => ({ day: s.day, title: s.title, text: s.text, report: s.report })),
     notes: tail(data.file(`筆記-${id}.md`), 40),
-    chronicle: chronicleFor(p.name, p.state.clock?.now ?? story.length),
+    here: hereOf(id),
+    chronicle: worldlog.relevant(p.name, p.state.clock?.now ?? story.length, hereOf(id), place.locate),
   }, null, 1));
 }
 

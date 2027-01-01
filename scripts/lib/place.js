@@ -1,0 +1,26 @@
+// 三層地圖（地區 → 地點 → 小位置）。資料在 game/結算/地圖資料.json。
+const fs = require('fs'), data = require('./data');
+const file = () => data.file('地圖資料.json');
+const load = () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return null; } };
+
+// 把任意寫法歸到地點：{place, spot, region}；認不出回 null
+function locate(text, map = load()) {
+  if (!map || !text) return null;
+  const s = String(text).trim();
+  const place = map.places[s] ? s : map.alias[s]
+    || Object.keys(map.places).filter(n => s.includes(n)).sort((a, b) => b.length - a.length)[0];
+  return map.places[place] ? { place, spot: place === s ? '' : s, region: map.places[place].region || '' } : null;
+}
+
+// 記下新的小位置
+function remember(text) {
+  const map = load(), at = locate(text, map);
+  if (!at || !at.spot || map.alias[at.spot]) return at;
+  map.alias[at.spot] = at.place;
+  const p = map.places[at.place];
+  p.spots = [...new Set([...(p.spots || []), at.spot])];
+  fs.writeFileSync(file(), JSON.stringify(map, null, 1));
+  return at;
+}
+
+module.exports = { load, locate, remember };
