@@ -145,6 +145,7 @@ function checkFile(file) {
     if (rest[0] === '邊界') await call({ op: 'alert', message: `${a} 走到未開放地區的邊界：${rest[1]}` }).catch(e => console.error('通知失敗：' + e.message));
     console.log('已記下'); }
   else if (cmd === 'reports') console.log((await call({ op: 'reports' })).items.filter(i => !i.done).map(i => `${i.at}｜${i.id}｜${i.kind}｜${i.what}｜${i.handled}｜${i.uid}`).join('\n') || '沒有未處理的');
+  else if (cmd === 'usage') console.log(require('./lib/usage').report((await call({ op: 'usage' })).items));
   else if (cmd === 'issues') console.log(issues.list().slice(-30).map(i => `${i.at}｜${i.id}｜${i.kind}｜${i.what}｜${i.handled || ''}`).join('\n') || '沒有');
   else console.log('用法：node scripts/settle.js context|apply|answer|pause|resume|accept|issues|note|reports（說明見檔案開頭）');
 })().catch(e => { console.error(e.message); process.exitCode = 1; });

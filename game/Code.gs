@@ -25,7 +25,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, archive: opArchive, alert: opAlert, report: opReport, reports: opReports, resolve: opResolve, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, archive: opArchive, alert: opAlert, report: opReport, reports: opReports, resolve: opResolve, usageAdd: opUsageAdd, usage: opUsage, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -355,6 +355,27 @@ function opReport(q) {
     n++;
   });
   return { ok: true, added: n };
+}
+
+// 主機的用量紀錄，一天一列，每天最多留 150 筆
+function opUsageAdd(q) {
+  admin(q);
+  var db = load();
+  (q.items || []).slice(0, 50).forEach(function (x) {
+    var at = text(x.at, 30), key = 'u:' + at.slice(0, 10), uid = text(x.uid, 40);
+    var rows = db[key] ? db[key].value : [];
+    if (!uid || rows.some(function (r) { return r.uid === uid; })) return;
+    var row = { uid: uid, at: at, id: text(x.id, 10), kind: text(x.kind, 10), ok: !!x.ok, fresh: !!x.fresh };
+    ['n', 'turns', 'ms', 'input', 'write', 'read', 'output'].forEach(function (k) { row[k] = Number(x[k]) || 0; });
+    save(db, key, rows.concat(row).slice(-150));
+  });
+  return { ok: true };
+}
+
+// 最近 14 個有紀錄的日子
+function opUsage(q) {
+  admin(q);
+  return { ok: true, items: [].concat.apply([], list(load(), 'u:').slice(-14)) };
 }
 
 // 未處理的全給，處理過的只留最近 50 筆

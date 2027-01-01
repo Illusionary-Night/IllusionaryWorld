@@ -3,7 +3,7 @@
 //   node scripts/host.js --dry    只看現在有什麼要處理、會用什麼指令，不叫 Claude
 const fs = require('fs'), path = require('path'), { spawn, execFileSync } = require('child_process');
 const { randomUUID } = require('crypto');
-const api = require('./lib/api'), data = require('./lib/data'), issues = require('./lib/issues'), actionlog = require('./lib/actionlog');
+const api = require('./lib/api'), data = require('./lib/data'), issues = require('./lib/issues'), actionlog = require('./lib/actionlog'), usage = require('./lib/usage');
 const { update } = require('./lib/update'), { migrate } = require('./lib/migrate');
 
 const root = path.join(__dirname, '..');
@@ -69,7 +69,8 @@ function runClaude(job) {
       try { res = JSON.parse(out); } catch { }
       const u = res?.usage;
       if (u) log(`用量 新讀 ${u.input_tokens + (u.cache_creation_input_tokens || 0)}、快取 ${u.cache_read_input_tokens || 0}、輸出 ${u.output_tokens}`);
-      resolve({ code, out: `${res?.result ?? out}\n${err}` });
+      const used = { fresh: first, n: session?.count || 1, turns: res?.num_turns || 0, ms: res?.duration_ms || 0, input: u?.input_tokens || 0, write: u?.cache_creation_input_tokens || 0, read: u?.cache_read_input_tokens || 0, output: u?.output_tokens || 0 };
+      resolve({ code, out: `${res?.result ?? out}\n${err}`, used });
     });
     child.stdin.end(prompt(job, first));
   });
@@ -117,9 +118,11 @@ async function handle(job) {
   fs.mkdirSync(data.file('主機'), { recursive: true });
   fs.writeFileSync(inputFile(), JSON.stringify(job.item, null, 1));
   log('處理', job.kind, job.id);
-  const { code, out } = await runClaude(job);
+  const { code, out, used } = await runClaude(job);
   fs.appendFileSync(data.file('主機', '紀錄.log'), `\n=== ${new Date().toISOString()} ${job.kind} ${job.id} 結束碼 ${code}\n${out.slice(-2000)}\n`);
-  if (!(await pending()).some(j => j.key === job.key)) { fails.delete(job.key); backup(`${job.kind} ${job.id}`); return log('完成', job.id); }
+  const done = !(await pending()).some(j => j.key === job.key);
+  try { usage.add({ id: job.id, kind: job.kind, ok: done, ...used }); } catch (e) { log('用量沒記到', e.message); }
+  if (done) { fails.delete(job.key); backup(`${job.kind} ${job.id}`); return log('完成', job.id); }
   if (/usage limit|rate limit|hit your limit/i.test(out)) {
     await alert('主機：Claude 用量到上限，30 分鐘後再試');
     return sleep(LIMIT_WAIT);
@@ -157,7 +160,7 @@ async function selfUpdate() {
     return console.log('claude ' + ARGS.join(' '));
   }
   log('開始看守');
-  let migrated = false, warned = false, syncAfter = 0;
+  let migrated = false, warned = false, syncAfter = 0, usageAfter = 0;
   for (;;) {
     try {
       await selfUpdate();
@@ -182,6 +185,10 @@ async function selfUpdate() {
     if (!fs.existsSync(halt()) && Date.now() >= syncAfter) {
       try { await issues.sync(call); }
       catch (e) { syncAfter = Date.now() + 10 * 60e3; log('問題上傳失敗', e.message); }
+    }
+    if (!fs.existsSync(halt()) && Date.now() >= usageAfter) {
+      try { await usage.sync(call); }
+      catch (e) { usageAfter = Date.now() + 10 * 60e3; log('用量上傳失敗', e.message); }
     }
     await sleep(POLL);
   }
