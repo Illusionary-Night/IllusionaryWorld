@@ -245,14 +245,14 @@ function advFold(key, title, count, ...body) {
     h('summary', {}, h('span', {}, title), h('small', {}, count)), h('div', { class: 'adv-fold-body' }, body.flat(Infinity)));
 }
 
-// 筆記：一行一則「類別｜內容」，同類放一起；舊的分號長句也拆開
+// 舊筆記：一行一則「類別｜內容」，同類放一起
 // 三塊筆記：身上、手上的事、知道的事（按地區收合）
 function advMemo(memo) {
   const list = items => items.map(x => h('p', {}, x.replace(/｜/g, '：')));
   const open = memo.todo.filter(t => !t.result), closed = memo.todo.filter(t => t.result);
   const groups = Object.entries(memo.know);
   const count = memo.now.length + memo.todo.length + groups.reduce((n, [, v]) => n + v.length, 0);
-  const block = (title, body) => h('section', { class: 'adv-group' }, h('h4', {}, title), body);
+  const block = (title, body) => h('section', { class: 'adv-group' }, h('h4', {}, title), [body].flat(Infinity));
   return advFold('notes', '筆記', `${count} 則`, [
     memo.now.length ? block('身上', list(memo.now)) : null,
     memo.todo.length ? block('手上的事', [list(open.map(t => t.text)),
