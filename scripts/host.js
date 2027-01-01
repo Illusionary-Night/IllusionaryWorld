@@ -5,6 +5,7 @@ const fs = require('fs'), path = require('path'), { spawn, execFileSync } = requ
 const { randomUUID } = require('crypto');
 const api = require('./lib/api'), data = require('./lib/data'), issues = require('./lib/issues'), actionlog = require('./lib/actionlog'), usage = require('./lib/usage');
 const { update } = require('./lib/update'), { migrate } = require('./lib/migrate');
+const { capped, limited, READ_CAP } = usage;
 
 const root = path.join(__dirname, '..');
 const call = api(false);
@@ -70,7 +71,7 @@ function runClaude(job) {
       const u = res?.usage;
       if (u) log(`用量 新讀 ${u.input_tokens + (u.cache_creation_input_tokens || 0)}、快取 ${u.cache_read_input_tokens || 0}、輸出 ${u.output_tokens}`);
       const used = { fresh: first, n: session?.count || 1, turns: res?.num_turns || 0, ms: res?.duration_ms || 0, input: u?.input_tokens || 0, write: u?.cache_creation_input_tokens || 0, read: u?.cache_read_input_tokens || 0, output: u?.output_tokens || 0 };
-      resolve({ code, out: `${res?.result ?? out}\n${err}`, used });
+      resolve({ code, out: `${res?.result ?? out}\n${err}`, used, blank: !u });
     });
     child.stdin.end(prompt(job, first));
   });
@@ -114,17 +115,24 @@ function uploaded() {
 }
 
 const fails = new Map();
+let limitWarned = false;
 async function handle(job) {
   fs.mkdirSync(data.file('主機'), { recursive: true });
   fs.writeFileSync(inputFile(), JSON.stringify(job.item, null, 1));
   log('處理', job.kind, job.id);
-  const { code, out, used } = await runClaude(job);
+  const { code, out, used, blank } = await runClaude(job);
   fs.appendFileSync(data.file('主機', '紀錄.log'), `\n=== ${new Date().toISOString()} ${job.kind} ${job.id} 結束碼 ${code}\n${out.slice(-2000)}\n`);
   const done = !(await pending()).some(j => j.key === job.key);
-  try { usage.add({ id: job.id, kind: job.kind, ok: done, ...used }); } catch (e) { log('用量沒記到', e.message); }
-  if (done) { fails.delete(job.key); backup(`${job.kind} ${job.id}`); return log('完成', job.id); }
-  if (/usage limit|rate limit|hit your limit/i.test(out)) {
-    await alert('主機：Claude 用量到上限，30 分鐘後再試');
+  // 讀快取太大就結束這段對話，下一件開新的（記下次數，看會不會太頻繁）
+  const over = capped(used);
+  if (over) { session = null; log(`讀快取 ${used.read} 超過 ${READ_CAP}，換新對話`); }
+  try { usage.add({ id: job.id, kind: job.kind, ok: done, capped: over, ...used }); } catch (e) { log('用量沒記到', e.message); }
+  if (done) { fails.delete(job.key); limitWarned = false; backup(`${job.kind} ${job.id}`); return log('完成', job.id); }
+  // 額度用完或沒有回應：等 30 分鐘，不計入失敗，只通知一次
+  if (limited(out, code, blank)) {
+    if (!limitWarned) { limitWarned = true; await alert('主機：Claude 沒有回應或用量到上限，暫停重試，30 分鐘後再試'); }
+    log('額度或沒有回應，等 30 分鐘');
+    session = null;
     return sleep(LIMIT_WAIT);
   }
   session = null;
