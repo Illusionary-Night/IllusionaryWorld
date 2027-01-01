@@ -8,7 +8,9 @@ function locate(text, map = load()) {
   if (!map || !text) return null;
   const s = String(text).trim();
   const place = map.places[s] ? s : map.alias[s]
-    || Object.keys(map.places).filter(n => s.includes(n)).sort((a, b) => b.length - a.length)[0];
+    || Object.keys(map.places).filter(n => s.includes(n)).sort((a, b) => b.length - a.length)[0]
+    // 併掉的舊地名出現在句子裡也認得
+    || map.merged?.[Object.keys(map.merged).filter(n => s.includes(n)).sort((a, b) => b.length - a.length)[0]];
   return map.places[place] ? { place, spot: place === s ? '' : s, region: map.places[place].region || '' } : null;
 }
 
