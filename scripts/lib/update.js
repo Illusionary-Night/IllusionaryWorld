@@ -15,6 +15,8 @@ function update(root) {
   git('fetch', '-q');
   const old = git('rev-parse', 'HEAD'), rev = git('rev-parse', '@{u}');
   if (old === rev || rev === rejected) return { status: 'same' };
+  // 本機領先 origin（還沒推送的提交）時，origin 不是新版，不重啟
+  try { git('merge-base', '--is-ancestor', rev, old); return { status: 'same' }; } catch { }
   git('merge', '-q', '--ff-only', rev);
   try {
     for (const f of jsFiles(path.join(root, 'scripts'))) run(process.execPath, ['--check', f]);
