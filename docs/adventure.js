@@ -46,8 +46,8 @@ function advHelp(open) {
   const part = (title, items) => [h('h3', {}, title), h('ul', {}, items.map(x => h('li', {}, x)))];
   return h('details', { class: 'adv-help', open }, h('summary', { class: 'more' }, '▸ 怎麼玩'),
     part('每天做什麼', ['寫下角色今天想做什麼、打算怎麼做，送出。結算後看發生了什麼，再寫下一天。', '寫大意就好，劇情依你的意圖發展。吃飯、過夜、包紮角色會自己處理。', '一天三個時段（白天兩個、晚上一個）。晚上拿來做事，就沒辦法好好休息。']),
-    part('擲骰', ['有風險的事才擲兩顆六面骰：10 以上大成功，7～9 成功但有代價，6 以下沒成。', '做法聰明、打中弱點、用熟練的招式可以加值，最多 +2。重傷 −1。']),
-    part('魔法與成長', ['魔力、體力各 5 格。用熟練的招式耗 1 格，嘗試新用法耗 2 格；安穩睡一晚回滿。', '每嘗試一次新用法得 1 點感悟（大成功得 2 點）。滿 3 點且成功，就頓悟成招式（第一招只要 2 點）。安穩練習一個時段 +1，但最後一點要在有風險時擲 7 以上。', '反覆觀察同一種現象 3 次，可以得到新的概念。']),
+    part('擲骰', ['有風險的事才擲兩顆六面骰：12 以上大成功，10～11 成功，7～9 成功但有小代價，5～6 沒成，4 以下大失敗。熟練的招式做熟悉又沒危險的事不用擲。', '打中弱點、用熟練的招式可以加值，兩招各管不同的事各 +1，最多 +2。重傷 −1。', '不能輸的時候可以「加碼」：多扣 3 點，這一擲再 +1。']),
+    part('魔法與成長', ['魔力、體力各 10 點。用熟練的招式耗 2 點，嘗試新用法耗 4 點；安穩睡一晚回滿。', '每嘗試一次新用法得 1 點感悟（大成功得 2 點）。滿 3 點且成功，就頓悟成招式（第一招只要 2 點）。安穩練習一個時段 +1，但最後一點要在有風險時擲 7 以上。', '反覆觀察同一種現象 3 次，可以得到新的概念。']),
     part('進度鐘', ['一個鐘代表一件正在發生的事，黑點是已經走了幾格，全部塗滿那件事就發生。', '你擲壞會多塗一格，事情自己往前走時也會塗。出手處理可以讓它停住或消掉。']),
     part('招式缺點', ['缺點可以練掉：花一個時段練，擲出 7 以上進度 +1（有人指點加 1 點加值），滿 3 就拿掉。在行動裡寫明要改哪一招的哪個缺點。']),
     part('危險', ['第 4 天起失敗可能受傷，角色可能重傷甚至死亡，不會暫停確認。', '把撤退線寫在戰鬥準則裡。瀕死時要有人來救。受傷時體力上限 3，再受傷就是重傷。防備要先付出一點什麼，出事時才能少賠一級。']),
@@ -61,7 +61,7 @@ const ADV_STANDING = {
   always: [{ cond: '遇到陌生人', then: '先聽，不急著答應' }, { cond: '晚上要過夜', then: '找有人或有遮蔽的地方' }, { cond: '有人求救', then: '先看清楚狀況，再決定幫不幫' }, { cond: '魔力只剩 1', then: '當天不再練新東西' }],
   style: ['能避就避，非打不可時先觀察再動手', '護住同伴優先，打贏其次', '用地形和手邊的東西，不硬拚', '先發制人，拖久了不利'],
   orders: [{ cond: '敵人很多', then: '找窄的地方，一次只面對一個' }, { cond: '敵人比自己快', then: '不追不跑，靠遮蔽物等牠過來' }, { cond: '看不出牠怎麼攻擊', then: '先退開觀察一輪' }, { cond: '同伴倒下', then: '先把人拖出來，不繼續打' }],
-  retreat: ['受傷就退', '魔力剩 1 就走', '對方不追就不打', '同伴撤完之後自己再走'],
+  retreat: ['受傷就退', '魔力剩 2 就走', '對方不追就不打', '同伴撤完之後自己再走'],
   risk: ['實戰中不試新招', '走投無路時可以賭一把', '為了救人可以冒受傷的險', '瀕死時什麼都試'],
 };
 
@@ -589,7 +589,7 @@ function advMine(wrap, s, wide) {
   };
   const persona = keptBox('persona', kept.persona, '性格（選填）', '例如：話少、謹慎，欠人情一定還，被看不起時會硬撐');
   const style = keptBox('style', combat.style, '打法傾向', '例如：能避就避；非打不可時先觀察再動手');
-  const retreat = keptBox('retreat', combat.retreat, '撤退線', '例如：受傷就退，魔力剩 1 就跑');
+  const retreat = keptBox('retreat', combat.retreat, '撤退線', '例如：受傷就退，魔力剩 2 就跑');
   const risk = keptBox('risk', combat.risk, '冒險許可', '例如：實戰中不試新招；瀕死時可以賭一把');
   const orders = advIfs(`draft:${me.id}:standing:combat`, combat.ifs || [], '戰鬥指令（由上往下優先）', { cond: '敵人動作很慢', then: '繞到背後，不從正面打' });
 
@@ -649,8 +649,8 @@ function advMine(wrap, s, wide) {
   const who = [
     h('h2', {}, me.name),
     line('狀態', h('b', {}, st.health)),
-    line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 5 - st.mana)))),
-    line('體力', h('b', {}, '●'.repeat(Math.max(0, st.stamina ?? 5)) + '○'.repeat(Math.max(0, 5 - (st.stamina ?? 5))))),
+    line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 10 - st.mana)))),
+    line('體力', h('b', {}, '●'.repeat(Math.max(0, st.stamina ?? 10)) + '○'.repeat(Math.max(0, 10 - (st.stamina ?? 10))))),
     h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '概念'), st.concepts.length
       ? st.concepts.map(x => advTip(x, st.conceptInfo?.[x] || ADV_CONCEPTS[x] || '這個概念還沒寫說明。'))
       : h('span', { class: 'muted' }, '還沒有')),
@@ -691,6 +691,11 @@ function advMine(wrap, s, wide) {
     h('p', { class: 'muted' }, '一天三個時段（白天兩個、晚上一個），練功、探索、打聽、做工、趕路各佔一個。魔法和武藝都能練。寫超過就照順序做。'),
     tip,
     ideas,
+    h('div', { class: 'adv-line' }, h('button', { class: 'ghost', onclick: () => {
+      const [box, draft] = inputs.plan;
+      box.value = box.value.includes('【加碼】') ? box.value.replace(/\n?【加碼】/g, '') : (box.value + '\n【加碼】').trim();
+      advStore.set(draft, box.value);
+    } }, '加碼：多扣 3 點，這次 +1'), h('span', { class: 'muted' }, ' 再按一次取消，可在後面寫怎麼拚')),
     hints.some(o => o.risk) ? h('ul', { class: 'adv-risk' }, hints.filter(o => o.risk).map(o => h('li', {}, h('b', {}, o.label), '：' + o.risk))) : null,
     copyLast,
     locked('settings') ? null : settings,

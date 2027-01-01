@@ -589,7 +589,7 @@ function viewPlay(main, arg) {
   const fold = (title, ...kids) => h('details', { class: 'play-fold' }, h('summary', {}, title), ...kids);
   const field = (name, v) => v ? h('p', {}, h('span', { class: 'muted' }, name + '：'), v) : null;
   const ifs = list => (list || []).map(x => field('如果 ' + x.cond, x.then));
-  const gauge = n => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, 5 - n));
+  const gauge = n => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, 10 - n));
   const block = (title, ...kids) => { const body = kids.flat().filter(Boolean); return body.length ? h('section', { class: 'card' }, h('h3', {}, title), ...body) : null; };
   const actionFields = a => [field('目標', a.goal), field('做法', a.plan), field('新用法', a.experiment), ...ifs(a.ifs), field('內心想法', a.extra?.thought), field('想說的話', a.extra?.say), field('招式猜想', a.extra?.guess)];
   const lastDay = x => x.story.length ? x.story[x.story.length - 1].day : 0;
@@ -666,7 +666,7 @@ function viewPlay(main, arg) {
     const p = x.player;
     const tabs = [['now', '近況'], ['story', `劇情（${x.story.length}）`], ['sheet', '角色']];
     return [h('div', { class: 'row' }, h('h1', { class: 'grow' }, p.name), x.action ? h('span', { class: 'tag gold' }, '待結算') : null),
-      h('p', { class: 'sub' }, `第 ${dayName(x, lastDay(x))} 天　${p.state.health}　魔力 ${gauge(p.state.mana)}　體力 ${gauge(p.state.stamina ?? 5)}`),
+      h('p', { class: 'sub' }, `第 ${dayName(x, lastDay(x))} 天　${p.state.health}　魔力 ${gauge(p.state.mana)}　體力 ${gauge(p.state.stamina ?? 10)}`),
       h('div', { class: 'row play-tabs' }, tabs.map(([k, label]) => h('button', { class: advTab === k ? 'fill' : 'ghost', onclick: () => { advTab = k; draw(); } }, label))),
       advTab === 'story' ? reading(x, advData.actions?.[p.id] || {}) : advTab === 'sheet' ? sheet(x) : now(x)];
   }

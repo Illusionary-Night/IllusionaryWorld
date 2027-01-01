@@ -38,7 +38,7 @@ async function publish(file) {
     return;
   }
   // 大成功要給附加效果，每一擲寫一句；寫在結算欄讓玩家看得到
-  const great = dice.pending(r.id).filter(x => x.total >= 10), given = (r.bonus || []).filter(x => String(x).trim());
+  const great = dice.pending(r.id).filter(x => x.total >= 12), given = (r.bonus || []).filter(x => String(x).trim());
   if (given.length < great.length) throw new Error(`有 ${great.length} 次大成功（${great.map(x => x.note).join('、')}），bonus 要各寫一個附加效果`);
   if (given.length) r.report = `${r.report}\n大成功附加效果：${given.join('；')}`;
   const state = apply(me.player.state, r, me.story.length + 1, place.locate(r.place)?.place);

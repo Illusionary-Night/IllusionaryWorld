@@ -65,7 +65,7 @@ async function syncMap() {
     const used = dice.parseSkills(flag?.slice('--招='.length));
     const who = (await call({ op: 'overview' })).players.find(x => x.player.id === a || x.player.name === a);
     if (!who) throw new Error('找不到角色：' + a);
-    const extra = dice.bonus(who.player.state || {}, used, args.includes('--弱點'));
+    const extra = dice.bonus(who.player.state || {}, used, args.includes('--弱點'), args.includes('--加碼'));
     const d = [1, 2].map(() => require('crypto').randomInt(1, 7));
     console.log(`${who.player.name}｜${dice.format(b, d, extra)}`);
     if (!local || process.env.GAME_DATA) dice.record({ id: who.player.id, note: b, total: d[0] + d[1] + extra.total });

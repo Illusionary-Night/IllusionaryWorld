@@ -111,7 +111,7 @@ function opCreate(q) {
   save(db, 'c:' + id, {
     id: id, code: code, name: name, look: text(q.look, 300), motive: text(q.motive, 300), focus: text(q.focus, 300),
     standing: { persona: text(q.persona, 500), never: '', ifs: [] },
-    state: { health: '完好', mana: 5, concepts: [], skills: [], insight: [], observe: [], note: '' }
+    state: { health: '完好', mana: 10, concepts: [], skills: [], insight: [], observe: [], note: '' }
   });
   return { ok: true, code: code };
 }

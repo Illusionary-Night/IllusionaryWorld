@@ -1,5 +1,5 @@
 // 擲骰與加值：加值由角色資料算，不靠記憶（規則草案「擲骰」）。
-const usageText = 'roll <角色id或名字> "<說明>" --招=<招式或用法，多個用逗號；沒用招填 無> [--弱點]';
+const usageText = 'roll <角色id或名字> "<說明>" --招=<招式[:面向]，多個用逗號；沒用招填 無> [--弱點] [--加碼]';
 
 function parseSkills(raw) {
   if (raw === undefined) throw new Error('缺 --招=。沒用招也要寫 --招=無\n' + usageText);
@@ -11,20 +11,24 @@ function parseSkills(raw) {
 // 招式名稱，或招式說明裡的用法「名稱：」，都算已頓悟
 const learned = (state, name) => (state.skills || []).some(k => k.name === name || String(k.desc || '').includes(name + '：'));
 
-function bonus(state, used, weak) {
-  const unknown = used.filter(n => !learned(state, n));
+// used 的每一項是「招式」或「招式:面向」；面向不同的招式各算 +1
+function bonus(state, used, weak, boost) {
+  const names = used.map(x => x.split(/[:：]/)[0].trim()), aspects = used.map(x => (x.split(/[:：]/)[1] || '').trim());
+  const unknown = names.filter(n => !learned(state, n));
   if (unknown.length) throw new Error(`還沒頓悟或打錯：${unknown.join('、')}。這個角色的招式：${(state.skills || []).map(k => k.name).join('、') || '（沒有）'}`);
   const parts = [];
-  if (used.length) parts.push([used.join('、'), 1]);
+  if (used.length) parts.push([used.join('、'), Math.max(1, Math.min(2, new Set(aspects.filter(Boolean)).size))]);
   if (weak) parts.push(['敵人弱點', 1]);
   if (String(state.health || '').includes('重傷')) parts.push(['重傷', -1]);
-  return { parts, total: Math.min(2, parts.reduce((s, p) => s + p[1], 0)) };
+  const total = Math.min(2, parts.reduce((s, p) => s + p[1], 0)) + (boost ? 1 : 0);
+  if (boost) parts.push(['加碼（另扣 3 點）', 1]);
+  return { parts, total };
 }
 
 function format(label, d, b) {
   const total = d[0] + d[1] + b.total;
   const extra = b.parts.map(([n, v]) => `，${n} ${v > 0 ? '＋' : '−'}${Math.abs(v)}`).join('');
-  return `${label} ${d[0]}＋${d[1]}${extra} ＝ ${total} ${total >= 10 ? '大成功（要給附加效果）' : total >= 7 ? '成功，有代價（要寫代價）' : '沒成'}`;
+  return `${label} ${d[0]}＋${d[1]}${extra} ＝ ${total} ${total >= 12 ? '大成功（要給附加效果）' : total >= 10 ? '成功（沒有代價）' : total >= 7 ? '勉強成功（一個輕代價）' : total >= 5 ? '失敗（一個輕代價，給缺什麼的線索）' : '大失敗（一個重代價）'}`;
 }
 
 // 擲骰紀錄：擲骰.jsonl，一行一筆。發布後記一筆分隔，之後的擲骰算下一次結算的

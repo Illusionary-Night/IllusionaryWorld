@@ -16,7 +16,7 @@ function validate(r) {
   if (!Array.isArray(r.ask)) fail('缺 ask');
   for (const [k, v] of Object.entries(r.set || {})) {
     if (k === 'health') { if (!HEALTH.includes(v)) fail('health 要是 ' + HEALTH.join('、')); }
-    else if (k === 'mana' || k === 'stamina') { if (!Number.isInteger(v) || v < 0 || v > 5) fail(k + ' 要是 0～5'); }
+    else if (k === 'mana' || k === 'stamina') { if (!Number.isInteger(v) || v < 0 || v > 10) fail(k + ' 要是 0～10'); }
     else fail('set 只能改 health、mana、stamina');
   }
   for (const part of ['upsert', 'remove']) for (const k of Object.keys(r[part] || {})) if (!(k in LISTS)) fail(`${part} 不能改 ${k}`);
