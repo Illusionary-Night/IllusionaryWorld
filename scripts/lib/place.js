@@ -1,7 +1,18 @@
 // 三層地圖（地區 → 地點 → 小位置）。資料在 game/結算/地圖資料.json。
 const fs = require('fs'), data = require('./data');
 const file = () => data.file('地圖資料.json');
-const load = () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return null; } };
+// 作者後來加的地點放在 地點增補.json，讀地圖時併進去
+const load = () => {
+  let map;
+  try { map = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return null; }
+  let add;
+  try { add = JSON.parse(fs.readFileSync(data.file('地點增補.json'), 'utf8')); } catch { return map; }
+  let changed = false;
+  for (const [n, p] of Object.entries(add.places || {})) if (!map.places[n]) { map.places[n] = p; changed = true; }
+  for (const r of add.roads || []) if (!map.roads.some(x => (x.a === r.a && x.b === r.b) || (x.a === r.b && x.b === r.a))) { map.roads.push(r); changed = true; }
+  if (changed) fs.writeFileSync(file(), JSON.stringify(map, null, 1));
+  return map;
+};
 
 // 開發好、角色可以進的地區。開新地區由作者決定，改這裡
 const OPEN = ['晶骸荒漠', '迷霧山陵'];
