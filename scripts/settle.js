@@ -74,6 +74,23 @@ async function publish(file) {
   fs.rmSync(out, { force: true });
 }
 
+// 減少每次要讀的量：做完的研究只留標題、定案的猜想和上次的提示不帶、天數不帶對照表、
+// 招式只有這次行動提到的才帶說明
+function slim(state, action) {
+  delete state.hints;
+  if (state.clock) state.clock = { now: state.clock.now, sub: state.clock.sub };
+  if (state.research) {
+    const done = state.research.filter(r => r.stage >= 3).map(r => r.title);
+    state.research = state.research.filter(r => !(r.stage >= 3));
+    if (done.length) state.researchDone = done;
+  }
+  if (state.guesses) state.guesses = state.guesses.filter(g => !['成立', '不成立'].includes(g.status));
+  if (state.skills) {
+    const asked = JSON.stringify(action || {});
+    state.skills = state.skills.map(k => asked.includes(k.name) ? k : k.name);
+  }
+}
+
 // 角色現在在哪：足跡最後一個地圖認得的地點
 function hereOf(id) {
   let feet;
@@ -85,8 +102,8 @@ function hereOf(id) {
 async function context(id) {
   const x = await find(id), { player: p, action: ac, story } = x;
   const { map: _m, trail: _t, echoes, standingHints: _s, ...state } = p.state;
-  // 做完的研究不帶紀錄，劇情只帶兩篇，免得每次讀一大包
-  if (state.research) state.research = state.research.map(({ log, ...r }) => r.stage >= 3 ? r : { ...r, log });
+  // 只改主持讀到的內容，角色資料不動
+  if (!process.argv.includes('--full')) slim(state, ac);
   console.log(JSON.stringify({
     player: { id: p.id, name: p.name, look: p.look, motive: p.motive, focus: p.focus, standing: p.standing },
     action: ac, state, echoes: (echoes || []).slice(-6),
