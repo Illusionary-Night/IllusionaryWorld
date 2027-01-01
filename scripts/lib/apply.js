@@ -1,6 +1,7 @@
+const { applyMemo } = require('./memo');
 // 把 Claude 交回的「這次變了什麼」套到角色狀態上。Claude 不重寫整包狀態。
 const LISTS = { concepts: null, skills: 'name', insight: 'name', observe: 'concept', people: 'name', promises: 'text', bag: 'name', research: 'title', guesses: 'text', recipes: 'name', words: 'word' };
-const ALLOWED = ['id', 'sent', 'title', 'place', 'days', 'text', 'report', 'set', 'note', 'ask', 'hints', 'upsert', 'remove', 'conceptInfo', 'base', 'chronicle', 'gm', 'issues', 'bonus'];
+const ALLOWED = ['id', 'sent', 'title', 'place', 'days', 'text', 'report', 'set', 'note', 'memo', 'ask', 'hints', 'upsert', 'remove', 'conceptInfo', 'base', 'chronicle', 'gm', 'issues', 'bonus'];
 const HEALTH = ['完好', '輕傷', '重傷', '死亡'];
 const fail = m => { throw new Error('結算檔：' + m); };
 
@@ -22,7 +23,7 @@ function validate(r) {
 }
 
 // prev：伺服器上原本的狀態
-function apply(prev, r, day) {
+function apply(prev, r, day, region) {
   validate(r);
   const state = JSON.parse(JSON.stringify(prev || {}));
   Object.assign(state, r.set || {});
@@ -41,6 +42,12 @@ function apply(prev, r, day) {
       else list[i] = key ? { ...list[i], ...item } : item;
     }
     state[k] = list;
+  }
+  // 已分三塊的角色只收 memo；還沒有任何筆記的角色直接用 memo
+  if (r.note && state.memo) fail('這個角色的筆記已分三塊，改用 memo');
+  if (r.memo) {
+    if (state.note && !state.memo) fail('舊筆記還沒搬成三塊，先搬再用 memo');
+    state.memo = applyMemo(state.memo, r.memo, region);
   }
   if (r.note) {
     let lines = (state.note || '').split('\n').filter(Boolean);

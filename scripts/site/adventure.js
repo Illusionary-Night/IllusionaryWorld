@@ -246,9 +246,24 @@ function advFold(key, title, count, ...body) {
 }
 
 // 筆記：一行一則「類別｜內容」，同類放一起；舊的分號長句也拆開
-function advNotes(note) {
+// 三塊筆記：身上、手上的事、知道的事（按地區收合）
+function advMemo(memo) {
+  const list = items => items.map(x => h('p', {}, x.replace(/｜/g, '：')));
+  const open = memo.todo.filter(t => !t.result), closed = memo.todo.filter(t => t.result);
+  const groups = Object.entries(memo.know);
+  const count = memo.now.length + memo.todo.length + groups.reduce((n, [, v]) => n + v.length, 0);
+  const block = (title, body) => h('section', { class: 'adv-group' }, h('h4', {}, title), body);
+  return advFold('notes', '筆記', `${count} 則`, [
+    memo.now.length ? block('身上', list(memo.now)) : null,
+    memo.todo.length ? block('手上的事', [list(open.map(t => t.text)),
+      closed.length ? advFold('memo-closed', '已了結', closed.length + ' 件', list(closed.map(t => `${t.text} → ${t.result}`))) : null]) : null,
+    groups.length ? block('知道的事', groups.map(([g, v]) => advFold('memo-know:' + g, g, v.length + ' 則', list(v)))) : null,
+  ]);
+}
+function advNotes(note, memo) {
+  if (memo) return advMemo(memo);
   if (!note) return null;
-  const groups = new Map(), items = note.split(/\n|；(?![^（]*）)/).map(x => x.trim()).filter(Boolean);
+  const groups = new Map(), items = note.split('\n').map(x => x.trim()).filter(Boolean);
   for (const item of items) {
     const [kind, rest] = item.includes('｜') ? item.split('｜') : ['其他', item];
     if (!groups.has(kind)) groups.set(kind, []);
@@ -647,7 +662,7 @@ function advMine(wrap, s, wide) {
     ['研究', advResearch(st.research, tryIt, shelf('research'))],
     ['猜想', advGuesses(st.guesses, tryIt, text => addPlan('把猜想立為研究課題：' + text), shelf('guess'))],
     ['人物', advBonds(st, today + 1)],
-    ['筆記', advNotes(st.note)],
+    ['筆記', advNotes(st.note, st.memo)],
     ['背包', advBag(st.bag, st.store)],
     ['據點', advBase(st.base)],
     ['地圖', advMap(st.map)],

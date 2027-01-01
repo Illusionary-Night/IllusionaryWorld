@@ -653,7 +653,8 @@ function viewPlay(main, arg) {
         chips('招式', (s.skills || []).map(x => [x.name, x.desc, x.plus, x.minus])),
         chips('感悟', (s.insight || []).map(x => [`${x.name} ${x.points}/${x.need ?? 3}`, x.desc]))),
       block('身上', s.base ? field(s.base.name || '據點', `錢匣 ${s.base.balance}${s.base.stock != null ? '　存貨 ' + s.base.stock : ''}`) : null, (s.bag || []).map(x => field(x.name, x.note || '—'))),
-      block('筆記', s.note ? h('div', { style: 'white-space:pre-line' }, s.note.replace(/｜/g, '：')) : null),
+      block('筆記', s.memo ? h('div', { style: 'white-space:pre-line' }, [...s.memo.now, ...s.memo.todo.filter(t => !t.result).map(t => '待辦：' + t.text), ...Object.entries(s.memo.know).flatMap(([g, v]) => ['〔' + g + '〕', ...v])].join('\n').replace(/｜/g, '：'))
+        : s.note ? h('div', { style: 'white-space:pre-line' }, s.note.replace(/｜/g, '：')) : null),
       block('人物', (s.people || []).map(x => field(x.name, x.note))),
       block('迴響', (s.echoes || []).map(x => field(`第 ${x.day} 天`, x.text))),
       block('來歷與固定準則', field('外貌', p.look), field('為什麼上路', p.motive), field('在意', p.focus), field('性格', st?.persona), field('不做', st?.never), ...ifs(st?.ifs),

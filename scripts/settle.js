@@ -7,7 +7,7 @@
 //   node scripts/settle.js issues                 列出最近的結算問題
 // 加 --local 改連本機試玩伺服器。結算檔格式見 game/自動結算.md。
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const api = require('./lib/api'), data = require('./lib/data'), worldlog = require('./lib/worldlog'), place = require('./lib/place'), { season } = require('./lib/season'), guard = require('./lib/guard'), issues = require('./lib/issues');
+const api = require('./lib/api'), data = require('./lib/data'), worldlog = require('./lib/worldlog'), place = require('./lib/place'), { season } = require('./lib/season'), { forGM } = require('./lib/memo'), guard = require('./lib/guard'), issues = require('./lib/issues');
 const { apply } = require('./lib/apply');
 const dice = require('./lib/dice');
 const args = process.argv.slice(2), local = args.includes('--local'), call = api(local);
@@ -41,7 +41,7 @@ async function publish(file) {
   const great = dice.pending(r.id).filter(x => x.total >= 10), given = (r.bonus || []).filter(x => String(x).trim());
   if (given.length < great.length) throw new Error(`有 ${great.length} 次大成功（${great.map(x => x.note).join('、')}），bonus 要各寫一個附加效果`);
   if (given.length) r.report = `${r.report}\n大成功附加效果：${given.join('；')}`;
-  const state = apply(me.player.state, r, me.story.length + 1);
+  const state = apply(me.player.state, r, me.story.length + 1, place.locate(r.place)?.region);
   const out = data.file('收件', `發布-${r.id}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify({ id: r.id, sent: r.sent, days: r.days, title: r.title, place: r.place, text: r.text, report: r.report, state }));
@@ -103,7 +103,10 @@ async function context(id) {
   const x = await find(id), { player: p, action: ac, story } = x;
   const { map: _m, trail: _t, echoes, standingHints: _s, ...state } = p.state;
   // 只改主持讀到的內容，角色資料不動
-  if (!process.argv.includes('--full')) slim(state, ac);
+  if (!process.argv.includes('--full')) {
+    slim(state, ac);
+    if (state.memo) { state.memo = forGM(state.memo, hereOf(id)?.region); delete state.note; }
+  }
   console.log(JSON.stringify({
     player: { id: p.id, name: p.name, look: p.look, motive: p.motive, focus: p.focus, standing: p.standing },
     action: ac, state, echoes: (echoes || []).slice(-6),
