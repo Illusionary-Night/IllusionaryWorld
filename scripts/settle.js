@@ -118,7 +118,14 @@ async function context(id) {
   }, null, 1));
 }
 
+// 結算檔和答案檔只能放在主持資料夾裡，免得被指去讀金鑰等別的檔案
+function checkFile(file) {
+  const rel = path.relative(fs.realpathSync(data.dir), fs.realpathSync(file));
+  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('檔案要放在主持資料夾裡');
+}
+
 (async () => {
+  if ((cmd === 'apply' || cmd === 'answer') && a) checkFile(a);
   if (cmd === 'context' && a) await context(a);
   else if (cmd === 'apply' && a) await publish(a);
   else if (cmd === 'answer' && a) {
