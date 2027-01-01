@@ -2,7 +2,7 @@ const { applyMemo } = require('./memo');
 // 把 Claude 交回的「這次變了什麼」套到角色狀態上。Claude 不重寫整包狀態。
 const LISTS = { concepts: null, skills: 'name', insight: 'name', observe: 'concept', people: 'name', promises: 'text', bag: 'name', research: 'title', guesses: 'text', recipes: 'name', words: 'word' };
 const ALLOWED = ['id', 'sent', 'title', 'place', 'days', 'text', 'report', 'set', 'note', 'memo', 'ask', 'hints', 'upsert', 'remove', 'conceptInfo', 'base', 'chronicle', 'gm', 'issues', 'bonus'];
-const HEALTH = ['完好', '輕傷', '重傷', '死亡'];
+const HEALTH = ['完好', '輕傷', '重傷', '瀕死', '死亡'];
 const fail = m => { throw new Error('結算檔：' + m); };
 
 function validate(r) {
