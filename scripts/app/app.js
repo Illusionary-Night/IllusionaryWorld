@@ -671,6 +671,28 @@ function viewPlay(main, arg) {
       advTab === 'story' ? reading(x, advData.actions?.[p.id] || {}) : advTab === 'sheet' ? sheet(x) : now(x)];
   }
 
+  // 主機結算時記下的疑問
+  let reports = null, reportsAll = false;
+  async function loadReports() {
+    try { reports = await (await fetch('/api/reports')).json(); } catch { reports = { ok: false, error: '觀測台沒有回應' }; }
+    if (root.isConnected && advData) draw();
+  }
+  function questions() {
+    const title = h('h1', {}, '主持疑問');
+    if (!reports) return [title, h('p', { class: 'muted' }, '讀取中…')];
+    if (!reports.ok) return [title, h('p', {}, reports.error === '不認得的操作' ? 'Google 上的後端還是舊版，請重新貼上 game/Code.gs 並部署新版本。' : reports.error), h('button', { class: 'ghost', onclick: () => loadReports() }, '重試')];
+    const shown = reports.items.filter(x => reportsAll || !x.done);
+    const mark = async x => {
+      const res = await (await fetch('/api/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: x.uid, done: !x.done }) })).json();
+      if (res.ok) { x.done = !x.done; draw(); } else alert(res.error);
+    };
+    return [title, h('p', { class: 'sub' }, `${reports.items.filter(x => !x.done).length} 筆未處理`),
+      h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { reportsAll = !reportsAll; draw(); } }, reportsAll ? '目前：含已處理' : '目前：只看未處理'), h('button', { class: 'ghost', onclick: () => loadReports() }, '重新讀取')),
+      ...(shown.length ? shown.map(x => h('section', { class: 'card' },
+        h('div', { class: 'row' }, h('span', { class: 'tag gold' }, x.kind), h('span', { class: 'muted grow' }, `${advData.players.find(p => p.player.id === x.id)?.player.name || x.id}　${new Date(x.at).toLocaleString('zh-TW')}`), h('button', { class: 'ghost', onclick: () => mark(x) }, x.done ? '拿回未處理' : '標已處理')),
+        h('p', {}, x.what), x.handled ? field('當時怎麼處理', x.handled) : null)) : [h('p', { class: 'muted' }, '目前沒有。')])];
+  }
+
   function draw() {
     const chosen = advData.players.find(x => x.player.id === arg);
     const item = (href, on, ...kids) => h('a', { href, class: on ? 'on' : '' }, ...kids);
@@ -678,8 +700,9 @@ function viewPlay(main, arg) {
       item('#/play', !arg, h('b', {}, '近況總覽')),
       ...sorted().map(x => item('#/play/' + x.player.id, chosen === x, h('span', { class: 'grow' }, x.action ? '● ' : '', x.player.name), h('span', { class: 'muted' }, lastDay(x)))),
       item('#/play/world', arg === 'world', h('span', {}, '世界紀事')),
-      h('button', { class: 'ghost', onclick: () => load() }, '重新整理'));
-    const body = arg === 'world' ? chronicle() : chosen ? detail(chosen) : overview();
+      item('#/play/issues', arg === 'issues', h('span', { class: 'grow' }, '主持疑問'), h('span', { class: 'muted' }, reports?.ok ? reports.items.filter(x => !x.done).length || '' : '')),
+      h('button', { class: 'ghost', onclick: () => { load(); loadReports(); } }, '重新整理'));
+    const body = arg === 'issues' ? questions() : arg === 'world' ? chronicle() : chosen ? detail(chosen) : overview();
     const page = root.querySelector('.page'), top = page && page.dataset.key === `${arg}|${advTab}` ? page.scrollTop : 0;
     const next = h('div', { class: 'page' }, h('div', { class: 'wrap' }, body.flat().filter(Boolean)));
     next.dataset.key = `${arg}|${advTab}`;
@@ -701,4 +724,5 @@ function viewPlay(main, arg) {
     draw();
   }
   if (advData) draw(); else load();
+  loadReports();
 }

@@ -5,6 +5,8 @@
 //   node scripts/settle.js pause|resume [角色id|all] [原因]   維護時暫停、恢復
 //   node scripts/settle.js accept <角色id>        確認伺服器上的狀態是對的，重記快照
 //   node scripts/settle.js issues                 列出最近的結算問題
+//   node scripts/settle.js note <角色id> <種類> <內容> [怎麼處理]   記一筆疑問（host 會傳到後台）
+//   node scripts/settle.js reports                從後台列出還沒處理的疑問（開發用電腦）
 // 加 --local 改連本機試玩伺服器。結算檔格式見 game/自動結算.md。
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const api = require('./lib/api'), data = require('./lib/data'), worldlog = require('./lib/worldlog'), place = require('./lib/place'), { season } = require('./lib/season'), { forGM } = require('./lib/memo'), guard = require('./lib/guard'), issues = require('./lib/issues');
@@ -135,6 +137,8 @@ function checkFile(file) {
   } else if (cmd === 'pause') { issues.pause(a || 'all', rest.join(' ')); console.log('已暫停 ' + (a || 'all')); }
   else if (cmd === 'resume') { issues.resume(a || 'all'); console.log('已恢復 ' + (a || 'all')); }
   else if (cmd === 'accept' && a) { guard.save(a, (await find(a)).player.state); console.log('已重記 ' + a + ' 的快照'); }
+  else if (cmd === 'note' && a && rest[0] && rest[1]) { issues.add({ id: a, kind: rest[0], what: rest[1], handled: rest[2] || '' }); console.log('已記下'); }
+  else if (cmd === 'reports') console.log((await call({ op: 'reports' })).items.filter(i => !i.done).map(i => `${i.at}｜${i.id}｜${i.kind}｜${i.what}｜${i.handled}｜${i.uid}`).join('\n') || '沒有未處理的');
   else if (cmd === 'issues') console.log(issues.list().slice(-30).map(i => `${i.at}｜${i.id}｜${i.kind}｜${i.what}｜${i.handled || ''}`).join('\n') || '沒有');
-  else console.log('用法：node scripts/settle.js context|apply|answer|pause|resume|accept|issues（說明見檔案開頭）');
+  else console.log('用法：node scripts/settle.js context|apply|answer|pause|resume|accept|issues|note|reports（說明見檔案開頭）');
 })().catch(e => { console.error(e.message); process.exitCode = 1; });

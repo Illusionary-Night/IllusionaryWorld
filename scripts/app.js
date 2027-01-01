@@ -41,12 +41,16 @@ setInterval(() => {
 
 // 冒險總覽：用管理金鑰向試算表要全部角色，附上本機的 GM 筆記。
 // GAME_URL / GAME_KEY 可指向本機試玩伺服器。
-async function adventure() {
-  const read = f => { try { return fs.readFileSync(path.join(world.root, 'game', f), 'utf8').trim(); } catch { return ''; } };
-  const url = process.env.GAME_URL || JSON.parse(read('config.json') || '{}').endpoint;
-  const key = process.env.GAME_KEY || read('admin.key');
+const readGame = f => { try { return fs.readFileSync(path.join(world.root, 'game', f), 'utf8').trim(); } catch { return ''; } };
+async function backend(body) {
+  const url = process.env.GAME_URL || JSON.parse(readGame('config.json') || '{}').endpoint;
+  const key = process.env.GAME_KEY || readGame('admin.key');
   if (!url || !key) return { ok: false, error: '缺 game/config.json 或 game/admin.key' };
-  const res = await fetch(url, { method: 'POST', body: JSON.stringify({ op: 'overview', key }), signal: AbortSignal.timeout(30000) }).then(r => r.json());
+  return fetch(url, { method: 'POST', body: JSON.stringify({ ...body, key }), signal: AbortSignal.timeout(30000) }).then(r => r.json());
+}
+async function adventure() {
+  const read = readGame;
+  const res = await backend({ op: 'overview' });
   if (res.ok) for (const p of res.players) p.notes = /^p\d+$/.test(p.player.id) ? read(path.join('結算', `筆記-${p.player.id}.md`)) : '';
   return res;
 }
@@ -66,6 +70,10 @@ const server = http.createServer((req, res) => {
       req.on('close', () => clients.delete(res));
       return;
     }
+    if (url === '/api/reports') {
+      backend({ op: 'reports' }).catch(e => ({ ok: false, error: e.message })).then(r => send(200, 'application/json', JSON.stringify(r)));
+      return;
+    }
     if (url === '/api/adventure') {
       adventure().catch(e => ({ ok: false, error: '連不上試算表：' + e.message })).then(r => ({ ...r, world: worldlog.read(), actions: require('./lib/actionlog').read() })).then(r => send(200, 'application/json', JSON.stringify(r)));
       return;
@@ -77,6 +85,17 @@ const server = http.createServer((req, res) => {
       try { return send(200, types[path.extname(file)], fs.readFileSync(path.join(__dirname, 'app', file))); } catch {}
     }
     return send(404, 'text/plain', 'not found');
+  }
+
+  if (req.method === 'POST' && url === '/api/resolve') {
+    if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return send(403, 'text/plain', 'forbidden');
+    let body = '';
+    req.on('data', d => { body += d; if (body.length > 2000) req.destroy(); });
+    req.on('end', () => {
+      let data; try { data = JSON.parse(body); } catch { return send(400, 'text/plain', 'bad json'); }
+      backend({ op: 'resolve', uid: data.uid, done: data.done }).catch(e => ({ ok: false, error: e.message })).then(r => send(200, 'application/json', JSON.stringify(r)));
+    });
+    return;
   }
 
   if (req.method === 'POST' && (url === '/api/send' || url === '/api/cancel')) {

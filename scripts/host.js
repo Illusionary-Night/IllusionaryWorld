@@ -28,7 +28,7 @@ const ARGS = [
   '--allowedTools',
   'Edit(game/結算/**)',
   'Bash(node scripts/settle.js context:*)', 'Bash(node scripts/settle.js apply:*)', 'Bash(node scripts/settle.js answer:*)',
-  'Bash(node scripts/settle.js issues)', 'Bash(node scripts/game.js roll:*)',
+  'Bash(node scripts/settle.js issues)', 'Bash(node scripts/settle.js note:*)', 'Bash(node scripts/game.js roll:*)',
   '--disallowedTools', 'Read(game/admin.key)', 'Read(game/config.json)', 'Edit(game/結算/.git/**)',
 ];
 if (process.env.HOST_MODEL) ARGS.push('--model', process.env.HOST_MODEL);
@@ -157,7 +157,7 @@ async function selfUpdate() {
     return console.log('claude ' + ARGS.join(' '));
   }
   log('開始看守');
-  let migrated = false, warned = false;
+  let migrated = false, warned = false, syncAfter = 0;
   for (;;) {
     try {
       await selfUpdate();
@@ -179,6 +179,10 @@ async function selfUpdate() {
         if (job) await handle(job);
       }
     } catch (e) { log('錯誤', e.message); }
+    if (!fs.existsSync(halt()) && Date.now() >= syncAfter) {
+      try { await issues.sync(call); }
+      catch (e) { syncAfter = Date.now() + 10 * 60e3; log('問題上傳失敗', e.message); }
+    }
     await sleep(POLL);
   }
 })();

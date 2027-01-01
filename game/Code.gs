@@ -25,7 +25,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, archive: opArchive, alert: opAlert, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, archive: opArchive, alert: opAlert, report: opReport, reports: opReports, resolve: opResolve, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -342,6 +342,35 @@ function opAlert(q) {
   if (!message) throw new Error('沒有內容');
   var role = /^\d{15,22}$/.test(who) ? who : '';
   return { ok: true, sent: send((role ? '<@&' + role + '> ' : '') + message, { parse: [], roles: role ? [role] : [] }) };
+}
+
+// 主持人記下的疑問與問題。同一筆重送只存一次
+function opReport(q) {
+  admin(q);
+  var db = load(), n = 0;
+  (q.items || []).slice(0, 50).forEach(function (x) {
+    var uid = text(x.uid, 40);
+    if (!uid || db['i:' + uid]) return;
+    save(db, 'i:' + uid, { uid: uid, at: text(x.at, 30), id: text(x.id, 10), kind: text(x.kind, 40), what: text(x.what, 1000), handled: text(x.handled, 500), done: false });
+    n++;
+  });
+  return { ok: true, added: n };
+}
+
+// 未處理的全給，處理過的只留最近 50 筆
+function opReports(q) {
+  admin(q);
+  var all = list(load(), 'i:').sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+  return { ok: true, items: all.filter(function (x) { return !x.done; }).concat(all.filter(function (x) { return x.done; }).slice(0, 50)) };
+}
+
+function opResolve(q) {
+  admin(q);
+  var db = load(), key = 'i:' + text(q.uid, 40), row = db[key];
+  if (!row) throw new Error('找不到這筆');
+  row.value.done = q.done !== false;
+  save(db, key, row.value);
+  return { ok: true };
 }
 
 // 主持人上線、下線時標記身分組。身分組 ID 放在「指令碼屬性」DISCORD_ROLE，沒設定就只發訊息不標人
