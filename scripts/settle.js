@@ -7,7 +7,7 @@
 //   node scripts/settle.js issues                 列出最近的結算問題
 // 加 --local 改連本機試玩伺服器。結算檔格式見 game/自動結算.md。
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const api = require('./lib/api'), data = require('./lib/data'), guard = require('./lib/guard'), issues = require('./lib/issues');
+const api = require('./lib/api'), data = require('./lib/data'), worldlog = require('./lib/worldlog'), guard = require('./lib/guard'), issues = require('./lib/issues');
 const { apply } = require('./lib/apply');
 const dice = require('./lib/dice');
 const args = process.argv.slice(2), local = args.includes('--local'), call = api(local);
@@ -69,6 +69,12 @@ async function publish(file) {
   fs.rmSync(out, { force: true });
 }
 
+// 只給角色當天前後、別人留下的紀事。各角色的天數差很多，拿「最新的」會被走得快的人洗掉
+function chronicleFor(name, day) {
+  return worldlog.read().filter(e => e.who !== name && e.day <= day + 3).slice(-25)
+    .map(e => [`- 第 ${e.day} 天`, e.place, e.what, e.seen, e.who, ...e.cross].join('｜'));
+}
+
 async function context(id) {
   const x = await find(id), { player: p, action: ac, story } = x;
   const { map: _m, trail: _t, echoes, standingHints: _s, ...state } = p.state;
@@ -79,7 +85,7 @@ async function context(id) {
     action: ac, state, echoes: (echoes || []).slice(-6),
     story: story.slice(-2).map(s => ({ day: s.day, title: s.title, text: s.text, report: s.report })),
     notes: tail(data.file(`筆記-${id}.md`), 40),
-    chronicle: tail(data.file('世界紀事.md'), 25),
+    chronicle: chronicleFor(p.name, p.state.clock?.now ?? story.length),
   }, null, 1));
 }
 
