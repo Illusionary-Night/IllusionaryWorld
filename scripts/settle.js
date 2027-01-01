@@ -43,7 +43,9 @@ async function publish(file) {
   const great = dice.pending(r.id).filter(x => x.total >= 12), given = (r.bonus || []).filter(x => String(x).trim());
   if (given.length < great.length) throw new Error(`有 ${great.length} 次大成功（${great.map(x => x.note).join('、')}），bonus 要各寫一個附加效果`);
   if (given.length) r.report = `${r.report}\n大成功附加效果：${given.join('；')}`;
-  const state = apply(me.player.state, r, me.story.length + 1, place.locate(r.place)?.place);
+  const at = place.locate(r.place);
+  if (at && !place.OPEN.includes(at.region)) throw new Error(`「${at.region || '沒填地區'}」還沒開放：角色停在邊界，place 填開放地區裡的地點，照手冊記「邊界」`);
+  const state = apply(me.player.state, r, me.story.length + 1, at?.place);
   const out = data.file('收件', `發布-${r.id}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify({ id: r.id, sent: r.sent, days: r.days, title: r.title, place: r.place, text: r.text, report: r.report, state }));
@@ -137,7 +139,9 @@ function checkFile(file) {
   } else if (cmd === 'pause') { issues.pause(a || 'all', rest.join(' ')); console.log('已暫停 ' + (a || 'all')); }
   else if (cmd === 'resume') { issues.resume(a || 'all'); console.log('已恢復 ' + (a || 'all')); }
   else if (cmd === 'accept' && a) { guard.save(a, (await find(a)).player.state); console.log('已重記 ' + a + ' 的快照'); }
-  else if (cmd === 'note' && a && rest[0] && rest[1]) { issues.add({ id: a, kind: rest[0], what: rest[1], handled: rest[2] || '' }); console.log('已記下'); }
+  else if (cmd === 'note' && a && rest[0] && rest[1]) { issues.add({ id: a, kind: rest[0], what: rest[1], handled: rest[2] || '' });
+    if (rest[0] === '邊界') await call({ op: 'alert', message: `${a} 走到未開放地區的邊界：${rest[1]}` }).catch(e => console.error('通知失敗：' + e.message));
+    console.log('已記下'); }
   else if (cmd === 'reports') console.log((await call({ op: 'reports' })).items.filter(i => !i.done).map(i => `${i.at}｜${i.id}｜${i.kind}｜${i.what}｜${i.handled}｜${i.uid}`).join('\n') || '沒有未處理的');
   else if (cmd === 'issues') console.log(issues.list().slice(-30).map(i => `${i.at}｜${i.id}｜${i.kind}｜${i.what}｜${i.handled || ''}`).join('\n') || '沒有');
   else console.log('用法：node scripts/settle.js context|apply|answer|pause|resume|accept|issues|note|reports（說明見檔案開頭）');

@@ -3,6 +3,9 @@ const fs = require('fs'), data = require('./data');
 const file = () => data.file('地圖資料.json');
 const load = () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return null; } };
 
+// 開發好、角色可以進的地區。開新地區由作者決定，改這裡
+const OPEN = ['晶骸荒漠', '迷霧山陵'];
+
 // 把任意寫法歸到地點：{place, spot, region}；認不出回 null
 function locate(text, map = load()) {
   if (!map || !text) return null;
@@ -31,4 +34,4 @@ function near(place, map = load()) {
   return [place, ...map.roads.filter(r => r.a === place || r.b === place).map(r => r.a === place ? r.b : r.a)];
 }
 
-module.exports = { load, locate, near, remember };
+module.exports = { OPEN, load, locate, near, remember };
