@@ -25,7 +25,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var q = JSON.parse(e.postData.contents);
-    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, archive: opArchive, alert: opAlert, report: opReport, reports: opReports, resolve: opResolve, usageAdd: opUsageAdd, usage: opUsage, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
+    var ops = { state: opState, create: opCreate, submit: opSubmit, pull: opPull, publish: opPublish, patch: opPatch, overview: opOverview, forget: opForget, ask: opAsk, archive: opArchive, slots: opSlots, alert: opAlert, report: opReport, reports: opReports, resolve: opResolve, usageAdd: opUsageAdd, usage: opUsage, answer: opAnswer, novel: opNovel, read: opRead, portrait: opPortrait, portraitGet: opPortraitGet };
     if (!ops.hasOwnProperty(q.op)) throw new Error('不認得的操作');
     return reply(ops[q.op](q));
   } catch (err) {
@@ -73,7 +73,7 @@ function storyOf(db, id) { return list(db, 's:' + id + ':'); }
 function pending(db, id) { var a = db['a:' + id]; return a && !a.value.resolved ? a.value : null; }
 
 function opState(q) {
-  var db = load(), out = { ok: true, v: 9, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
+  var db = load(), out = { ok: true, v: 10, gm: gmStatus(db) }; // v 讓網頁知道後端收得下哪些欄位
   if (q.code) {
     var c = player(db, q.code);
     out.me = open(c);
@@ -173,6 +173,28 @@ function opArchive(q) {
   var list = (c.archive[kind] || []).filter(function (x) { return x !== key; });
   if (q.on) list.push(key);
   c.archive[kind] = list.slice(-100);
+  save(db, 'c:' + c.id, c);
+  return { ok: true };
+}
+
+// 玩家免費挑手邊招式或要留著的概念。只有第一次、或招式概念滿了剛拿到新的時候能挑；
+// 之後要換得在行動裡花時段溫習。規則同 scripts/lib/slots.js
+function opSlots(q) {
+  var db = load(), c = player(db, q.code), st = c.state, kind = String(q.kind);
+  var pick = [];
+  (q.list || []).slice(0, 20).forEach(function (x) { x = text(x, 40); if (x && pick.indexOf(x) < 0) pick.push(x); });
+  var slots = st.slots || {}, open = slots.open || [];
+  var hand = kind === 'hand';
+  if (!hand && kind !== 'concept') throw new Error('不認得的種類');
+  var max = hand ? 6 : 4;
+  var all = hand ? (st.skills || []).filter(function (k) { return !k.body && !/^(武藝|固骨)/.test(k.name); }).map(function (k) { return k.name; }) : (st.concepts || []);
+  if (all.length <= max) throw new Error('還沒超過格數，不用挑');
+  if ((hand ? slots.hand : slots.sealed) && open.indexOf(kind) < 0) throw new Error('已經挑過了，要換請在行動裡花一個時段溫習');
+  if (pick.length !== max || pick.some(function (x) { return all.indexOf(x) < 0; })) throw new Error('要剛好挑 ' + max + ' 個');
+  if (hand) slots.hand = pick;
+  else slots.sealed = all.filter(function (x) { return pick.indexOf(x) < 0; });
+  slots.open = open.filter(function (x) { return x !== kind; });
+  st.slots = slots;
   save(db, 'c:' + c.id, c);
   return { ok: true };
 }

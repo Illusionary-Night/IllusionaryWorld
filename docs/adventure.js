@@ -46,6 +46,7 @@ function advHelp(open) {
   const part = (title, items) => [h('h3', {}, title), h('ul', {}, items.map(x => h('li', {}, x)))];
   return h('details', { class: 'adv-help', open }, h('summary', { class: 'more' }, '▸ 怎麼玩'),
     part('每天做什麼', ['寫下角色今天想做什麼、打算怎麼做，送出。結算後看發生了什麼，再寫下一天。', '寫大意就好，劇情依你的意圖發展。吃飯、過夜、包紮角色會自己處理。', '一天三個時段（白天兩個、晚上一個）。晚上拿來做事，就沒辦法好好休息。']),
+    part('概念格與招式格', ['手上最多掌握 4 個概念，其餘封存，花一個時段溫習可以換回來；封存概念的招用不了。', '手邊最多放 6 招，其他招式只能當新用法使用（魔力 4、要擲骰、沒加值）。武藝、固骨這類身體記得的不佔格。', '超過格數的角色，角色欄會讓你免費挑一次；挑之前不限制。']),
     part('擲骰', ['有風險的事才擲兩顆六面骰：12 以上大成功，10～11 成功，7～9 成功但有小代價，5～6 沒成，4 以下大失敗。熟練的招式做熟悉又沒危險的事不用擲。', '打中弱點、用熟練的招式可以加值，兩招各管不同的事各 +1，最多 +2。重傷 −1。', '不能輸的時候可以「加碼」：多扣 3 點，這一擲再 +1。']),
     part('魔法與成長', ['魔力、體力各 10 點。用熟練的招式耗 2 點，嘗試新用法耗 4 點；安穩睡一晚回滿。', '每嘗試一次新用法得 1 點感悟（大成功得 2 點）。滿 3 點且成功，就頓悟成招式（第一招只要 2 點）。安穩練習一個時段 +1，但最後一點要在有風險時擲 7 以上。', '反覆觀察同一種現象 3 次，可以得到新的概念。']),
     part('進度鐘', ['一個鐘代表一件正在發生的事，黑點是已經走了幾格，全部塗滿那件事就發生。', '你擲壞會多塗一格，事情自己往前走時也會塗。出手處理可以讓它停住或消掉。']),
@@ -243,6 +244,44 @@ function advStatus(s) {
 function advFold(key, title, count, ...body) {
   return h('details', { class: 'adv-fold', open: advStore.get('open:' + key) === '1', ontoggle: e => advStore.set('open:' + key, e.target.open ? '1' : '') },
     h('summary', {}, h('span', {}, title), h('small', {}, count)), h('div', { class: 'adv-fold-body' }, body.flat(Infinity)));
+}
+
+// 概念格 4 格、手邊招式 6 格（規則同 scripts/lib/slots.js）。超過而且還沒挑、或剛滿出來時可以免費挑
+const advBody = k => !!k.body || /^(武藝|固骨)/.test(k.name);
+function advSlots(wrap, s, st) {
+  const slots = st.slots || {}, open = slots.open || [];
+  const row = (label, kids) => h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, label), kids);
+  const concept = x => advTip(x, st.conceptInfo?.[x] || ADV_CONCEPTS[x] || '這個概念還沒寫說明。');
+  // 滑鼠移上去或點一下顯示效果；手機靠 tabindex 取得焦點
+  const skill = x => h('span', { class: 'adv-skill', tabindex: '0' }, x.name, x.plus || x.minus ? '＊' : null, x.desc ? h('span', { class: 'adv-pop' }, x.desc,
+    x.plus ? h('span', { class: 'adv-trait' }, '你的優點：' + x.plus) : null,
+    x.minus ? h('span', { class: 'adv-trait' }, '你的缺點：' + x.minus) : null) : null);
+
+  const picker = (kind, names, max, chosen, title) => {
+    if (s.v < 10 || names.length <= max || (chosen && !open.includes(kind))) return null;
+    const picked = new Set((chosen || []).filter(n => names.includes(n)));
+    const button = h('button', { class: 'fill', type: 'button', onclick: async () => {
+      try { await advApi({ op: 'slots', code: advStore.get('code'), kind, list: [...picked] }); advDraw(wrap, '挑好了。'); }
+      catch (e) { advDraw(wrap, e.message); }
+    } });
+    const count = () => { button.textContent = `確定（${picked.size}／${max}）`; button.disabled = picked.size !== max; };
+    const boxes = names.map(n => h('label', { class: 'adv-check' }, h('input', { type: 'checkbox', checked: picked.has(n), onchange: e => { e.target.checked ? picked.add(n) : picked.delete(n); count(); } }), n));
+    count();
+    return h('div', { class: 'adv-ask' }, h('b', {}, title), h('div', { class: 'adv-line' }, boxes), button);
+  };
+
+  const names = st.concepts, sealed = slots.sealed || [], held = names.filter(x => !sealed.includes(x));
+  const body = st.skills.filter(advBody), mind = st.skills.filter(k => !advBody(k));
+  const hand = slots.hand;
+  return [
+    row(hand || slots.sealed ? `概念 ${held.length}／4` : '概念', names.length ? held.map(concept) : h('span', { class: 'muted' }, '還沒有')),
+    sealed.length ? row('封存', sealed.map(concept)) : null,
+    picker('concept', names, 4, slots.sealed && held, '概念最多掌握 4 個：挑要留著的，其餘封存。封存的不會消失，花一個時段溫習就能換回來。這次挑選免費。'),
+    ...(hand ? [row(`手邊 ${mind.filter(k => hand.includes(k.name)).length}／6`, mind.filter(k => hand.includes(k.name)).map(skill)),
+      row('記得', mind.filter(k => !hand.includes(k.name)).map(skill))] : [row('招式', st.skills.length ? mind.map(skill) : h('span', { class: 'muted' }, '還沒有'))]),
+    body.length ? row('身體', body.map(skill)) : null,
+    picker('hand', mind.map(k => k.name), 6, hand, '手邊最多放 6 招：沒放進來的只能當新用法使用（魔力 4、要擲骰、沒加值）。花一個時段溫習可以換一招。這次挑選免費。'),
+  ].filter(Boolean);
 }
 
 // 舊筆記：一行一則「類別｜內容」，同類放一起
@@ -651,14 +690,7 @@ function advMine(wrap, s, wide) {
     line('狀態', h('b', {}, st.health)),
     line('魔力', h('b', {}, '●'.repeat(Math.max(0, st.mana)) + '○'.repeat(Math.max(0, 10 - st.mana)))),
     line('體力', h('b', {}, '●'.repeat(Math.max(0, st.stamina ?? 10)) + '○'.repeat(Math.max(0, 10 - (st.stamina ?? 10))))),
-    h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '概念'), st.concepts.length
-      ? st.concepts.map(x => advTip(x, st.conceptInfo?.[x] || ADV_CONCEPTS[x] || '這個概念還沒寫說明。'))
-      : h('span', { class: 'muted' }, '還沒有')),
-    st.skills.length ? h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '招式'), ...st.skills.map(x =>
-      // 滑鼠移上去或點一下顯示效果；手機靠 tabindex 取得焦點
-      h('span', { class: 'adv-skill', tabindex: '0' }, x.name, x.plus || x.minus ? '＊' : null, x.desc ? h('span', { class: 'adv-pop' }, x.desc,
-        x.plus ? h('span', { class: 'adv-trait' }, '你的優點：' + x.plus) : null,
-        x.minus ? h('span', { class: 'adv-trait' }, '你的缺點：' + x.minus) : null) : null))) : line('招式', tags([])),
+    ...advSlots(wrap, s, st),
     h('div', { class: 'adv-line adv-skills' }, h('span', { class: 'muted' }, '感悟'), st.insight.length
       ? st.insight.map(x => advTip(`${x.name} ${x.points}/${x.need ?? 3}`, x.desc || '正在摸索的新用法。',
         h('span', { class: 'adv-trait' }, x.points >= (x.need ?? 3) ? '已經滿了，下次成功就頓悟。' : `還差 ${(x.need ?? 3) - x.points} 點。`)))

@@ -1,7 +1,7 @@
-const { applyMemo } = require('./memo');
+const { applyMemo } = require('./memo'), slots = require('./slots');
 // 把 Claude 交回的「這次變了什麼」套到角色狀態上。Claude 不重寫整包狀態。
 const LISTS = { concepts: null, skills: 'name', insight: 'name', observe: 'concept', people: 'name', promises: 'text', bag: 'name', research: 'title', guesses: 'text', recipes: 'name', words: 'word' };
-const ALLOWED = ['id', 'sent', 'title', 'place', 'days', 'text', 'report', 'set', 'note', 'memo', 'ask', 'hints', 'upsert', 'remove', 'conceptInfo', 'base', 'chronicle', 'gm', 'issues', 'bonus'];
+const ALLOWED = ['id', 'sent', 'title', 'place', 'days', 'text', 'report', 'set', 'note', 'memo', 'ask', 'hints', 'upsert', 'remove', 'conceptInfo', 'base', 'chronicle', 'gm', 'issues', 'bonus', 'slots'];
 const HEALTH = ['完好', '輕傷', '重傷', '瀕死', '死亡'];
 const fail = m => { throw new Error('結算檔：' + m); };
 
@@ -43,6 +43,8 @@ function apply(prev, r, day, place) {
     }
     state[k] = list;
   }
+  const held = slots.update(prev || {}, state, r.slots);
+  if (held) state.slots = held;
   // 已分三塊的角色只收 memo；還沒有任何筆記的角色直接用 memo
   if (r.note && state.memo) fail('這個角色的筆記已分三塊，改用 memo');
   if (r.memo) {
