@@ -4,12 +4,14 @@
 const fs = require('fs'), path = require('path'), { spawn, execFileSync } = require('child_process');
 const { randomUUID } = require('crypto');
 const api = require('./lib/api'), data = require('./lib/data'), issues = require('./lib/issues'), actionlog = require('./lib/actionlog');
+const { update } = require('./lib/update'), { migrate } = require('./lib/migrate');
 
 const root = path.join(__dirname, '..');
 const call = api(false);
 const dry = process.argv.includes('--dry');
 const POLL = 20e3, LIMIT_WAIT = 30 * 60e3, RUN_TIMEOUT = 15 * 60e3, MAX_FAIL = 2;
 const IDLE_RESET = 60 * 60e3, MAX_PER_SESSION = 5;
+const UPDATE_EVERY = 3 * 60e3;
 const MANUALS = ['game/自動結算.md', 'game/GM手冊.md', 'game/規則草案.md'];
 const UPLOAD_LIMIT = 200e6, UPLOAD_WINDOW = 10 * 60e3;
 const halt = () => data.file('停止上傳.flag');
@@ -132,21 +134,47 @@ async function handle(job) {
   await alert(`主機：角色 ${job.id} 連續 ${n} 次沒處理成功，已暫停`);
 }
 
+// 有新版就結束，讓 host.sh 重新叫起來
+let checked = 0;
+async function selfUpdate() {
+  if (Date.now() - checked < UPDATE_EVERY) return;
+  checked = Date.now();
+  let res;
+  try { res = update(root); } catch (e) { return log('更新檢查失敗', e.message); }
+  if (res.status === 'updated') { log('已更新到', res.rev.slice(0, 7), '重新啟動'); process.exit(0); }
+  if (res.status === 'rejected') {
+    log('新版沒通過檢查', res.rev.slice(0, 7), res.error);
+    issues.add({ id: 'host', kind: '更新失敗', what: res.error, handled: '沿用舊版' });
+    await alert(`主機：新版 ${res.rev.slice(0, 7)} 沒通過檢查，沿用舊版`);
+  }
+}
+
 (async () => {
+  if (process.argv.includes('--selftest')) return;
   if (dry) {
     const jobs = await pending();
     console.log(jobs.map(j => `${j.kind} ${j.id}${issues.isPaused(j.id) ? '（暫停中）' : ''}`).join('\n') || '沒有待處理');
     return console.log('claude ' + ARGS.join(' '));
   }
   log('開始看守');
+  let migrated = false, warned = false;
   for (;;) {
     try {
+      await selfUpdate();
       if (uploaded() > UPLOAD_LIMIT && !fs.existsSync(halt())) {
         fs.writeFileSync(halt(), new Date().toISOString());
         issues.add({ id: 'host', kind: '上傳超量', what: '十分鐘超過 200 MB', handled: '停止結算與備份' });
         await alert('主機：十分鐘上傳超過 200 MB，已停止結算。查清楚後刪掉 停止上傳.flag');
       }
-      if (!fs.existsSync(halt())) {
+      // 資料轉換沒做完就不結算，免得新舊資料混在一起
+      if (!migrated && !fs.existsSync(halt())) {
+        try { await migrate(call, log); migrated = true; }
+        catch (e) {
+          log('資料轉換失敗', e.message);
+          if (!warned) { warned = true; await alert('主機：資料轉換失敗，暫停結算：' + e.message.slice(0, 200)); }
+        }
+      }
+      if (migrated && !fs.existsSync(halt())) {
         const job = (await pending()).find(j => j.id && !issues.isPaused(j.id));
         if (job) await handle(job);
       }
