@@ -45,6 +45,8 @@ async function publish(file) {
   if (given.length) r.report = `${r.report}\n大成功附加效果：${given.join('；')}`;
   const at = place.locate(r.place);
   if (at && !place.OPEN.includes(at.region)) throw new Error(`「${at.region || '沒填地區'}」還沒開放：角色停在邊界，place 填開放地區裡的地點，照手冊記「邊界」`);
+  const names = place.approved();
+  if (at && names && !names.includes(at.place)) throw new Error(`「${at.place}」不在核准的地點名單：改成名單裡地點的小位置（記在該地點底下），需要新地點就用 note 記「規則空缺」`);
   const state = apply(me.player.state, r, me.story.length + 1, at?.place);
   const out = data.file('收件', `發布-${r.id}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });

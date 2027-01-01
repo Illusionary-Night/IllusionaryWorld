@@ -6,6 +6,9 @@ const load = () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); }
 // 開發好、角色可以進的地區。開新地區由作者決定，改這裡
 const OPEN = ['晶骸荒漠', '迷霧山陵'];
 
+// 作者核准的地點名單（主持資料）。有這個檔，名單外的地點不能發布
+const approved = () => { try { return JSON.parse(fs.readFileSync(data.file('地點名單.json'), 'utf8')); } catch { return null; } };
+
 // 把任意寫法歸到地點：{place, spot, region}；認不出回 null
 function locate(text, map = load()) {
   if (!map || !text) return null;
@@ -34,4 +37,4 @@ function near(place, map = load()) {
   return [place, ...map.roads.filter(r => r.a === place || r.b === place).map(r => r.a === place ? r.b : r.a)];
 }
 
-module.exports = { OPEN, load, locate, near, remember };
+module.exports = { approved, OPEN, load, locate, near, remember };
