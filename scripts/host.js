@@ -6,6 +6,7 @@ const { randomUUID } = require('crypto');
 const api = require('./lib/api'), data = require('./lib/data'), issues = require('./lib/issues'), actionlog = require('./lib/actionlog'), usage = require('./lib/usage');
 const { update } = require('./lib/update'), { migrate } = require('./lib/migrate');
 const { capped, limited, READ_CAP } = usage;
+const oneshot = require('./lib/oneshot');
 
 const root = path.join(__dirname, '..');
 const call = api(false);
@@ -120,7 +121,9 @@ async function handle(job) {
   fs.mkdirSync(data.file('主機'), { recursive: true });
   fs.writeFileSync(inputFile(), JSON.stringify(job.item, null, 1));
   log('處理', job.kind, job.id);
-  const { code, out, used, blank } = await runClaude(job);
+  // 行動：一次寫完，Claude 不用工具（省很多）；提問仍用逐步的做法
+  const useOneshot = job.kind === 'action' && process.env.ONESHOT !== '0';
+  const { code, out, used, blank } = useOneshot ? await oneshot.run(job) : await runClaude(job);
   fs.appendFileSync(data.file('主機', '紀錄.log'), `\n=== ${new Date().toISOString()} ${job.kind} ${job.id} 結束碼 ${code}\n${out.slice(-2000)}\n`);
   const done = !(await pending()).some(j => j.key === job.key);
   // 讀快取太大就結束這段對話，下一件開新的（記下次數，看會不會太頻繁）
