@@ -44,6 +44,9 @@ ${rules}
 
 ${diceText(prior, pool)}
 
+===== 帳本格式 =====
+base 裡的 lines、spend、extra、options、staff 一律寫成陣列，例如 spend: [{"what":"…","amount":35}]，不可以寫單一物件。
+
 ===== 角色資料（settle.js context ${id}）=====
 ${ctx}`;
 }
@@ -71,6 +74,14 @@ function parse(text) {
   const m = String(text).match(/```json\s*([\s\S]*?)```/);
   const raw = m ? m[1] : String(text).slice(String(text).indexOf('{'), String(text).lastIndexOf('}') + 1);
   return JSON.parse(raw);
+}
+
+// 帳本欄位必須是陣列（ledger.js 的 sum() 只接受陣列）；單一物件會在發布時炸掉
+const LEDGER_LISTS = ['lines', 'spend', 'extra', 'options', 'staff'];
+function checkBase(base) {
+  if (!base || typeof base !== 'object') return null;
+  const bad = LEDGER_LISTS.filter(k => base[k] !== undefined && !Array.isArray(base[k]));
+  return bad.length ? `帳本欄位要寫成陣列（[{...}]）：${bad.join('、')}` : null;
 }
 
 // 檢查 rolls：順序必須是全部 P 再接 Q1、Q2…；Q 的點數要在報告裡出現
@@ -106,6 +117,8 @@ async function run(job, model = process.env.HOST_MODEL) {
   delete settlement.rolls; // 不是結算檔的欄位，套用前拿掉
   const bad = checkRolls(rolls, prior, pool, settlement.report);
   if (bad) return { code: 4, out: `擲骰對不上，沒有套用：${bad}`, used, blank: false };
+  const shape = checkBase(settlement.base);
+  if (shape) return { code: 5, out: `帳本格式不對，沒有套用：${shape}`, used, blank: false };
   // 用到的 Q 先記進擲骰紀錄（要在發布前記，發布才會把它們標成已結算）
   for (const x of rolls.filter(x => String(x.src)[0] === 'Q')) {
     const [a, b] = pool[Number(String(x.src).slice(1)) - 1];
@@ -135,4 +148,4 @@ async function preview(id, model = process.env.HOST_MODEL) {
   return { file, ok: !!s, rollCheck: bad || 'OK', usage: r.usage, turns: r.res?.num_turns, title: s?.title, days: s?.days, length: String(s?.text || '').replace(/\s/g, '').length, issues: (s?.issues || []).length };
 }
 
-module.exports = { run, preview, context, prompt, parse, checkRolls, rollPool };
+module.exports = { run, preview, context, prompt, parse, checkRolls, checkBase, rollPool };
