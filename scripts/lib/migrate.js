@@ -1,5 +1,6 @@
 // 資料轉換：scripts/migrations/ 裡的腳本各跑一次，跑過的記在主持資料夾。
 // 每支匯出 async (api, log)，中途失敗會整支重跑，所以要能重複執行。
+// 改到角色狀態的轉換，要一併更新 lib/guard 的快照，否則下次發布會被當成狀態倒退。
 const fs = require('fs'), path = require('path'), data = require('./data');
 const dir = path.join(__dirname, '..', 'migrations');
 
