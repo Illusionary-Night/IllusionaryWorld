@@ -1,7 +1,9 @@
 // 一次寫完的結算：主機先把角色資料和規則備好，Claude 只回一份結算 JSON，不使用工具。
 // 之後由 settle.js apply 套用（不需要 Claude）。比逐步查資料便宜很多。
 const fs = require('fs'), path = require('path'), { spawn, execFileSync } = require('child_process');
-const data = require('./data');
+const data = require('./data'), dice = require('./dice');
+const { randomInt } = require('crypto');
+const POOL = 10;
 const root = path.join(__dirname, '..', '..');
 const RULES = ['game/自動結算.md', 'game/GM手冊.md', 'game/規則草案.md', 'game/新概念與法術.md'];
 
@@ -10,7 +12,25 @@ function context(id) {
   return execFileSync(process.execPath, [path.join(root, 'scripts', 'settle.js'), 'context', id], { cwd: root, encoding: 'utf8', maxBuffer: 50e6 });
 }
 
-function prompt(id, ctx) {
+// 骰子由程式先擲好：P＝這次之前已擲、還沒結算的；Q＝待用的擲骰池。模型只能依序選用，不能自己編
+function rollPool() { return Array.from({ length: POOL }, () => [randomInt(1, 7), randomInt(1, 7)]); }
+function priorRolls(id) { return dice.pending(id); }
+function diceText(prior, pool) {
+  const p = prior.length ? prior.map((x, i) => `  P${i + 1}：${x.note || '擲骰'}，${x.d ? `點數 ${x.d[0]}＋${x.d[1]}` : ''} 總和 ${x.total}`).join('\n') : '  （沒有）';
+  const q = pool.map((d, i) => `  Q${i + 1} = ${d[0]}＋${d[1]}`).join('\n');
+  return `===== 擲骰（機器已先擲好，照用）=====
+已擲、還沒結算的（P，必須全部依序用完）：
+${p}
+待用的擲骰池（Q，需要時依序用，用了幾個就列幾個）：
+${q}
+
+規則：
+- 需要擲骰時只能用 P 和 Q 的數字，不能自己編、不能跳過。順序必須是 P1…P全部，接著 Q1、Q2…。
+- 結算欄寫出用到的兩顆點數，例如「2＋4」，必須和 Q 或 P 的點數一樣。
+- 在 JSON 的 \`rolls\` 欄列出用過的，例如 [{"src":"P1","note":"…"},{"src":"Q1","note":"守缸擲骰"}]。沒用到擲骰就填 []。`;
+}
+
+function prompt(id, ctx, prior = priorRolls(id), pool = rollPool()) {
   const rules = RULES.map(f => `\n\n===== ${f} =====\n` + fs.readFileSync(path.join(root, f), 'utf8')).join('');
   return `你是這個冒險的主持人。這次只做一件事：依下面的資料寫出這次行動的結算。
 
@@ -21,6 +41,8 @@ function prompt(id, ctx) {
 - 格式照「自動結算.md」的結算檔欄位。劇情（text）500 字以上。
 - 擲骰與裁定都照規則寫完。需要的規則與資料都已附上，不必再查。
 ${rules}
+
+${diceText(prior, pool)}
 
 ===== 角色資料（settle.js context ${id}）=====
 ${ctx}`;
@@ -51,15 +73,44 @@ function parse(text) {
   return JSON.parse(raw);
 }
 
+// 檢查 rolls：順序必須是全部 P 再接 Q1、Q2…；Q 的點數要在報告裡出現
+function checkRolls(rolls, prior, pool, report) {
+  const want = [...prior.map((_, i) => 'P' + (i + 1))];
+  let k = 0, seenQ = false;
+  for (const r of rolls) {
+    const src = String(r.src || '');
+    if (!/^[PQ]\d+$/.test(src)) return `rolls 的 src 不對：${src}`;
+    if (src[0] === 'P') { if (seenQ || src !== want[k] || k >= prior.length) return `P 要在 Q 之前依序用：${src}`; k++; }
+    else {
+      seenQ = true;
+      const n = Number(src.slice(1));
+      if (n !== (rolls.filter(x => String(x.src)[0] === 'Q').indexOf(r) + 1) || n > pool.length) return `Q 要從 Q1 依序用：${src}`;
+      const [a, b] = pool[n - 1];
+      if (!String(report || '').includes(`${a}＋${b}`) && !String(report || '').includes(`${a}+${b}`)) return `結算欄沒有寫出 ${src} 的點數 ${a}＋${b}`;
+    }
+  }
+  if (k !== prior.length) return `P 要全部用完（${k}／${prior.length}）`;
+  return null;
+}
+
 // 給 host.js 用：回傳和 runClaude 一樣的形狀
 async function run(job, model = process.env.HOST_MODEL) {
-  const ctx = context(job.id);
-  const r = await call(prompt(job.id, ctx), model);
+  const ctx = context(job.id), prior = priorRolls(job.id), pool = rollPool();
+  const r = await call(prompt(job.id, ctx, prior, pool), model);
   const used = { fresh: true, n: 1, turns: r.res?.num_turns || 0, ms: r.res?.duration_ms || 0, input: r.usage?.input_tokens || 0, write: r.usage?.cache_creation_input_tokens || 0, read: r.usage?.cache_read_input_tokens || 0, output: r.usage?.output_tokens || 0 };
   let settlement;
   try { settlement = parse(r.res?.result ?? ''); }
   catch (e) { return { code: 2, out: `回覆不是有效的 JSON：${e.message}\n${String(r.res?.result ?? r.out ?? '').slice(0, 500)}`, used, blank: r.blank }; }
   if (settlement.id !== job.id || settlement.sent !== job.key) return { code: 3, out: `回覆的 id 或 sent 對不上（${settlement.id} ${settlement.sent}）`, used, blank: false };
+  const rolls = Array.isArray(settlement.rolls) ? settlement.rolls : [];
+  delete settlement.rolls; // 不是結算檔的欄位，套用前拿掉
+  const bad = checkRolls(rolls, prior, pool, settlement.report);
+  if (bad) return { code: 4, out: `擲骰對不上，沒有套用：${bad}`, used, blank: false };
+  // 用到的 Q 先記進擲骰紀錄（要在發布前記，發布才會把它們標成已結算）
+  for (const x of rolls.filter(x => String(x.src)[0] === 'Q')) {
+    const [a, b] = pool[Number(String(x.src).slice(1)) - 1];
+    dice.record({ id: job.id, note: x.note || '擲骰', total: a + b, d: [a, b], src: 'oneshot' });
+  }
   const file = data.file('主機', '結算檔', `${job.id}-${String(job.key).slice(0, 8)}.json`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(settlement, null, 1));
@@ -73,13 +124,15 @@ async function run(job, model = process.env.HOST_MODEL) {
 
 // 只預覽：照同樣的資料叫一次，結果存到 主機/預覽，不套用
 async function preview(id, model = process.env.HOST_MODEL) {
-  const r = await call(prompt(id, context(id)), model);
+  const prior = priorRolls(id), pool = rollPool();
+  const r = await call(prompt(id, context(id), prior, pool), model);
   const file = data.file('主機', '預覽', `${id}.json`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   let s = null;
   try { s = parse(r.res?.result ?? ''); } catch { }
-  fs.writeFileSync(file, JSON.stringify({ usage: r.usage, turns: r.res?.num_turns, result: r.res?.result ?? r.out, parsed: s }, null, 1));
-  return { file, ok: !!s, usage: r.usage, turns: r.res?.num_turns, title: s?.title, days: s?.days, length: String(s?.text || '').replace(/\s/g, '').length, issues: (s?.issues || []).length };
+  const bad = s ? checkRolls(Array.isArray(s.rolls) ? s.rolls : [], prior, pool, s.report) : 'JSON 解析失敗';
+  fs.writeFileSync(file, JSON.stringify({ usage: r.usage, turns: r.res?.num_turns, result: r.res?.result ?? r.out, parsed: s, rollCheck: bad || 'OK' }, null, 1));
+  return { file, ok: !!s, rollCheck: bad || 'OK', usage: r.usage, turns: r.res?.num_turns, title: s?.title, days: s?.days, length: String(s?.text || '').replace(/\s/g, '').length, issues: (s?.issues || []).length };
 }
 
-module.exports = { run, preview, context, prompt, parse };
+module.exports = { run, preview, context, prompt, parse, checkRolls, rollPool };
