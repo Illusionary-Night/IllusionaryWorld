@@ -8,8 +8,8 @@ const root = path.join(__dirname, '..', '..');
 const RULE_DIR = 'game/規則';
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(root, RULE_DIR, '清單.json'), 'utf8'));
 // 每次都讀的檔；其餘依行動標籤（清單.json）附上，沒有標籤就不附
-const rulesFor = tags => {
-  const files = [...MANIFEST.每次都讀];
+const rulesFor = (tags, health) => {
+  const files = [...MANIFEST.每次都讀, ...(MANIFEST.依狀態附上?.[health] || [])];
   for (const t of tags || []) { const kind = String(t).split(':')[0]; const f = MANIFEST.標籤[kind]?.附上規則 || []; files.push(...f); }
   return [...new Set(files)].map(f => path.join(RULE_DIR, f).split(path.sep).join('/'));
 };
@@ -38,7 +38,7 @@ ${q}
 }
 
 function prompt(id, ctx, prior = priorRolls(id), pool = rollPool()) {
-  const rules = rulesFor(JSON.parse(ctx).action?.tags).map(f => `\n\n===== ${f} =====\n` + fs.readFileSync(path.join(root, f), 'utf8')).join('');
+  const rules = rulesFor(JSON.parse(ctx).action?.tags, JSON.parse(ctx).state?.health).map(f => `\n\n===== ${f} =====\n` + fs.readFileSync(path.join(root, f), 'utf8')).join('');
   return `你是這個冒險的主持人。這次只做一件事：依下面的資料寫出這次行動的結算。
 
 規則：
