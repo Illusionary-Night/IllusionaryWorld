@@ -74,7 +74,8 @@ async function publish(file) {
   }
   for (const i of r.issues || []) issues.add({ id: r.id, kind: i.kind, what: i.what, handled: i.handled });
   if (state.health === '死亡') {
-    issues.add({ id: r.id, kind: '角色死亡', what: r.title, handled: '已照常發布' });
+    issues.add({ id: r.id, kind: '角色死亡', what: r.title, handled: '已照常發布，角色暫停，等轉生開發' });
+    issues.pause(r.id, '死亡，等轉生開發');
     await call({ op: 'alert', message: `${after.player.name} 在這次結算死亡` }).catch(e => console.error('通知失敗：' + e.message));
   }
   fs.rmSync(out, { force: true });
