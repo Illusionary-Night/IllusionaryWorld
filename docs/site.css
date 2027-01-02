@@ -155,6 +155,28 @@ th { color:var(--muted); font-weight:400; }
 .play-fold summary { cursor:pointer; color:var(--muted); font-size:14px; }
 .play-clock { color:var(--gold); }
 .play-cross { color:var(--mint); font-size:14px; }
+.wm svg { display:block; width:100%; height:auto; margin-top:8px; }
+.wm .road { stroke:var(--muted); stroke-width:1.5; }
+.wm .road.rare { stroke-dasharray:5 5; opacity:.6; }
+.wm a { cursor:pointer; text-decoration:none; }
+.wm-area { opacity:.13; }
+.wm-area:hover { opacity:.24; }
+.wm-region text { font-size:21px; font-weight:700; letter-spacing:3px; }
+.wm-place circle { fill:var(--bone); }
+.wm-place text { fill:var(--text); font-size:15px; paint-order:stroke; stroke:var(--bg); stroke-width:3px; }
+.wm-place.wm-none circle { fill:var(--bg); stroke:var(--muted); stroke-width:1.5; }
+.wm-place.wm-none text { fill:var(--muted); }
+.wm-place:hover circle { fill:var(--mint); }
+.wm-place:hover text { fill:var(--mint); }
+.wm-chips { margin:10px 0 0; align-items:center; }
+a.chip { text-decoration:none; }
+.chip.wm-none { opacity:.5; }
+.wm-line { margin-top:12px; border-left:2px solid var(--line); padding-left:16px; }
+.wm-line h3 { position:relative; margin:18px 0 4px; }
+.wm-line h3::before { content:''; position:absolute; left:-22px; top:.45em; width:10px; height:10px; border-radius:50%; background:var(--mint); }
+.wm-line article { padding:6px 0; }
+.wm-line article p { margin:0 0 2px; }
+.wm-line .tag { margin-left:8px; }
 @media (max-width:800px) { .play { grid-template-columns:1fr; grid-template-rows:auto 1fr; } .play aside { flex-direction:row; flex-wrap:wrap; border-right:0; border-bottom:1px solid var(--line); padding:8px; } .play aside button { margin-top:0; } }
 
 /* 對外網頁：疊在觀測台樣式上 */

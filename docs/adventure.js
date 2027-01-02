@@ -547,9 +547,13 @@ function advMine(wrap, s, wide) {
   // 每一欄各自挑建議：列出有填這一欄的那幾組
   const picks = (k, fill) => h('div', { class: 'adv-line adv-picks' }, again(last?.[k], fill), h('span', {}, '建議：'),
     ...hints.filter(o => o[k]?.length).map(o => h('button', { class: 'ghost', type: 'button', title: k === 'ifs' ? ifsText(o.ifs) : o[k], onclick: () => fill(o[k]) }, o.label)));
+  const tagPick = advTags(`draft:${me.id}:${s.day}:tags`, st, s.action?.tags || []);
   const fields = ADV_FIELDS.map(([k, label]) => {
     const draft = `draft:${me.id}:${s.day}:${k}`;
-    const box = h('textarea', { rows: k === 'plan' ? 4 : 2, placeholder: sample[k] ? '例如：' + sample[k] : '', maxlength: 1500, oninput: e => advStore.set(draft, e.target.value) });
+    const box = h('textarea', { rows: k === 'plan' ? 4 : 2, placeholder: sample[k] ? '例如：' + sample[k] : '', maxlength: 1500, oninput: e => {
+      if (e.target.value.endsWith('#')) { e.target.value = e.target.value.slice(0, -1); tagPick.open(); }
+      advStore.set(draft, e.target.value);
+    } });
     box.value = advStore.get(draft) || s.action?.[k] || '';
     inputs[k] = [box, draft];
     return h('div', {}, advLabel(label, box), picks(k, v => addTo(box, draft, v)));
@@ -732,6 +736,7 @@ function advMine(wrap, s, wide) {
     copyLast,
     locked('settings') ? null : settings,
     ...fields,
+    tagPick.node,
     ...extras.filter(x => x.kind === 'daily').map(x => x.node),
     blocks.ifs,
   ];
@@ -740,6 +745,7 @@ function advMine(wrap, s, wide) {
     advForm(s.action ? '更新行動' : '送出行動', async () => {
       const body = { op: 'submit', code: advStore.get('code') };
       for (const [k, [box]] of Object.entries(inputs)) body[k] = box.value;
+      body.tags = tagPick.value();
       body.ifs = ifs.value();
       body.standing = { never: never.value, ifs: always.value() };
       if (s.v >= 8) body.standing.dream = dream.value;
@@ -952,4 +958,38 @@ function advJoin(wrap, s) {
       await advDraw(wrap, `角色建好了。你的代碼是 ${res.code}，請抄下來。${failed}`);
     }),
   ].filter(Boolean);
+}
+
+// 行動標籤：從角色現有的研究、招式、概念、據點中選，最多 3 個。存成 ID（例如 研究:遠距通訊），顯示成 #研究-遠距通訊
+function advTags(key, st, initial) {
+  const LIMIT = 3;
+  let picked = initial.slice(0, LIMIT);
+  try { const v = JSON.parse(advStore.get(key) || 'null'); if (Array.isArray(v)) picked = v.slice(0, LIMIT); } catch { }
+  const options = () => {
+    const out = [];
+    for (const x of st.research || []) if (x.title) out.push(['研究', x.title]);
+    for (const k of st.skills || []) if (k.name) out.push(['招式', k.name]);
+    for (const c of st.concepts || []) { const n = typeof c === 'string' ? c : c?.name; if (n) out.push(['概念', n]); }
+    if (st.base?.name) out.push(['據點', st.base.name]);
+    return out;
+  };
+  const save = () => advStore.set(key, picked.length ? JSON.stringify(picked) : '');
+  const chips = h('div', { class: 'adv-tags' }), list = h('div', { class: 'adv-tag-list' });
+  list.style.display = 'none';
+  const draw = () => {
+    chips.replaceChildren(...picked.map(id => h('button', { class: 'chip', type: 'button', title: '點一下取消', onclick: () => { picked = picked.filter(x => x !== id); save(); draw(); } }, '#' + id.replace(':', '-') + ' ×')),
+      h('button', { class: 'ghost', type: 'button', onclick: () => { list.style.display = list.style.display === 'none' ? '' : 'none'; } }, picked.length >= LIMIT ? '已滿 ' + LIMIT + ' 個' : '加標籤'));
+    const all = options();
+    list.replaceChildren(...(all.length ? all : [[null, null]]).map(([kind, name]) => {
+      if (!kind) return h('span', { class: 'muted' }, '還沒有可以選的項目（研究要先從猜想立項）');
+      const id = kind + ':' + name, on = picked.includes(id);
+      return h('button', { class: 'ghost', type: 'button', disabled: !on && picked.length >= LIMIT, onclick: () => { picked = on ? picked.filter(x => x !== id) : [...picked, id]; save(); draw(); } }, (on ? '✓ ' : '') + '#' + kind + '-' + name);
+    }));
+  };
+  draw();
+  return {
+    node: h('div', { class: 'adv-line adv-tags-wrap' }, h('span', { class: 'muted' }, '標籤'), chips, list),
+    value: () => picked.slice(),
+    open: () => { list.style.display = ''; },
+  };
 }

@@ -123,10 +123,23 @@ function cleanIfs(v) {
 }
 
 // 結算前重送會覆蓋前一次。standing 是每天沿用的固定準則，存在角色上。
+// 行動標籤：最多 3 個，格式是「種類:名稱」，種類要在清單裡；不合格的直接丟掉
+var TAG_KINDS = ['研究', '招式', '概念', '據點', '遠征', '跨線'];
+function cleanTags(v) {
+  var out = [];
+  if (!Array.isArray(v)) return out;
+  v.forEach(function (x) {
+    var t = text(x, 60), i = t.indexOf(':');
+    if (out.length < 3 && i > 0 && TAG_KINDS.indexOf(t.slice(0, i)) >= 0 && t.length > i + 1 && out.indexOf(t) < 0) out.push(t);
+  });
+  return out;
+}
+
 function opSubmit(q) {
   var db = load(), c = player(db, q.code);
   var a = { id: c.id, day: storyOf(db, c.id).length + 1, sent: Utilities.getUuid(), at: Date.now(), resolved: false };
   FIELDS.forEach(function (f) { a[f] = text(q[f], 1500); });
+  a.tags = cleanTags(q.tags);
   a.ifs = cleanIfs(q.ifs);
   a.extra = {};
   DAILY_EXTRA.forEach(function (f) { var v = text(q.extra && q.extra[f], 500); if (v) a.extra[f] = v; });
