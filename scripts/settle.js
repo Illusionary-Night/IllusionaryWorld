@@ -118,7 +118,8 @@ async function context(id) {
     player: { id: p.id, name: p.name, look: p.look, motive: p.motive, focus: p.focus, standing: p.standing },
     action: ac, state, echoes: (echoes || []).slice(-6),
     story: story.slice(-2).map(s => ({ day: s.day, title: s.title, text: s.text, report: s.report })),
-    notes: tail(data.file(`筆記-${id}.md`), 40),
+    // 已分三塊的角色只附最近 5 則；舊紀錄的機制細節已在 state，裁定留在 memo 與最近幾則
+    notes: tail(data.file(`筆記-${id}.md`), p.state.memo && !process.argv.includes('--full') ? 5 : 40),
     here: hereOf(id),
     season: season(p.state.clock?.now ?? story.length, hereOf(id)?.region),
     chronicle: worldlog.relevant(p.name, p.state.clock?.now ?? story.length, hereOf(id), place.locate),
