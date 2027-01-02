@@ -111,21 +111,33 @@ function checkRolls(rolls, prior, pool, report) {
   return null;
 }
 
+// 失敗時保留模型原文與擲骰資料，方便之後查「為什麼對不上」。只寫檔，不影響結算
+function keepFailure(job, reason, raw, prior, pool, parsed) {
+  try {
+    const dir = data.file('主機', '失敗');
+    fs.mkdirSync(dir, { recursive: true });
+    const name = `${job.id}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    fs.writeFileSync(path.join(dir, name), JSON.stringify({ at: new Date().toISOString(), id: job.id, sent: job.key, reason, prior, pool, parsed: parsed ?? null, raw: String(raw ?? '') }, null, 1));
+  } catch (e) { /* 保存失敗不影響主流程 */ }
+}
+
 // 給 host.js 用：回傳和 runClaude 一樣的形狀
 async function run(job, model = process.env.HOST_MODEL) {
   const ctx = context(job.id), prior = priorRolls(job.id), pool = rollPool();
   const r = await call(prompt(job.id, ctx, prior, pool), model);
   const used = { fresh: true, n: 1, turns: r.res?.num_turns || 0, ms: r.res?.duration_ms || 0, input: r.usage?.input_tokens || 0, write: r.usage?.cache_creation_input_tokens || 0, read: r.usage?.cache_read_input_tokens || 0, output: r.usage?.output_tokens || 0 };
+  // 失敗時先保存模型原文與擲骰資料，方便查；回傳的內容不變
+  const fail = (code, out, parsed) => { keepFailure(job, out, r.res?.result ?? r.out, prior, pool, parsed); return { code, out, used, blank: false }; };
   let settlement;
   try { settlement = parse(r.res?.result ?? ''); }
-  catch (e) { return { code: 2, out: `回覆不是有效的 JSON：${e.message}\n${String(r.res?.result ?? r.out ?? '').slice(0, 500)}`, used, blank: r.blank }; }
-  if (settlement.id !== job.id || settlement.sent !== job.key) return { code: 3, out: `回覆的 id 或 sent 對不上（${settlement.id} ${settlement.sent}）`, used, blank: false };
+  catch (e) { const out = `回覆不是有效的 JSON：${e.message}\n${String(r.res?.result ?? r.out ?? '').slice(0, 500)}`; keepFailure(job, out, r.res?.result ?? r.out, prior, pool); return { code: 2, out, used, blank: r.blank }; }
+  if (settlement.id !== job.id || settlement.sent !== job.key) return fail(3, `回覆的 id 或 sent 對不上（${settlement.id} ${settlement.sent}）`, settlement);
   const rolls = Array.isArray(settlement.rolls) ? settlement.rolls : [];
   delete settlement.rolls; // 不是結算檔的欄位，套用前拿掉
   const bad = checkRolls(rolls, prior, pool, settlement.report);
-  if (bad) return { code: 4, out: `擲骰對不上，沒有套用：${bad}`, used, blank: false };
+  if (bad) return fail(4, `擲骰對不上，沒有套用：${bad}`, settlement);
   const shape = checkBase(settlement.base);
-  if (shape) return { code: 5, out: `帳本格式不對，沒有套用：${shape}`, used, blank: false };
+  if (shape) return fail(5, `帳本格式不對，沒有套用：${shape}`, settlement);
   // 用到的 Q 先記進擲骰紀錄（要在發布前記，發布才會把它們標成已結算）
   for (const x of rolls.filter(x => String(x.src)[0] === 'Q')) {
     const [a, b] = pool[Number(String(x.src).slice(1)) - 1];
