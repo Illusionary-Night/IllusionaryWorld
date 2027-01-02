@@ -5,7 +5,14 @@ const data = require('./data'), dice = require('./dice');
 const { randomInt } = require('crypto');
 const POOL = 10;
 const root = path.join(__dirname, '..', '..');
-const RULES = ['game/自動結算.md', 'game/GM手冊.md', 'game/規則草案.md', 'game/新概念與法術.md'];
+const RULE_DIR = 'game/規則';
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(root, RULE_DIR, '清單.json'), 'utf8'));
+// 每次都讀的檔；其餘依行動標籤（清單.json）附上，沒有標籤就不附
+const rulesFor = tags => {
+  const files = [...MANIFEST.每次都讀];
+  for (const t of tags || []) { const kind = String(t).split(':')[0]; const f = MANIFEST.標籤[kind]?.附上規則 || []; files.push(...f); }
+  return [...new Set(files)].map(f => path.join(RULE_DIR, f).split(path.sep).join('/'));
+};
 
 // 角色資料照 settle.js context 的輸出（不叫 Claude）
 function context(id) {
@@ -31,14 +38,14 @@ ${q}
 }
 
 function prompt(id, ctx, prior = priorRolls(id), pool = rollPool()) {
-  const rules = RULES.map(f => `\n\n===== ${f} =====\n` + fs.readFileSync(path.join(root, f), 'utf8')).join('');
+  const rules = rulesFor(JSON.parse(ctx).action?.tags).map(f => `\n\n===== ${f} =====\n` + fs.readFileSync(path.join(root, f), 'utf8')).join('');
   return `你是這個冒險的主持人。這次只做一件事：依下面的資料寫出這次行動的結算。
 
 規則：
 - **只回覆一份 JSON**，放在 \`\`\`json 區塊裡。不要說明，不要其他文字。
 - 你**不能使用工具，也不能改任何檔案**。需要另外記的事、找不到的地點、規則空缺，都寫進 \`issues\`。
 - \`id\` 和 \`sent\` 照 context 裡 action 的值原樣填。
-- 格式照「自動結算.md」的結算檔欄位。劇情（text）500 字以上。
+- 格式照「結算格式.md」的結算檔欄位。劇情（text）500 字以上。
 - 擲骰與裁定都照規則寫完。需要的規則與資料都已附上，不必再查。
 ${rules}
 
