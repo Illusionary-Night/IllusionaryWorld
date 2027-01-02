@@ -14,7 +14,9 @@ const dry = process.argv.includes('--dry');
 const POLL = 20e3, LIMIT_WAIT = 30 * 60e3, RUN_TIMEOUT = 15 * 60e3, MAX_FAIL = 2;
 const IDLE_RESET = 60 * 60e3, MAX_PER_SESSION = 5;
 const UPDATE_EVERY = 3 * 60e3;
-const RULE_FILES = fs.readdirSync(path.join(root, 'game', '規則')).filter(f => f.endsWith('.md') || f.endsWith('.json')).map(f => 'game/規則/' + f);
+// 規則含子資料夾（地區玩法、玩法），整個 game/規則 都算
+const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+const RULE_FILES = walk(path.join(root, 'game', '規則')).filter(f => /\.(md|json)$/.test(f)).map(f => path.relative(root, f).split(path.sep).join('/'));
 const MANUALS = [...RULE_FILES, 'game/自動結算.md', 'game/GM手冊.md'];
 const UPLOAD_LIMIT = 200e6, UPLOAD_WINDOW = 10 * 60e3;
 const halt = () => data.file('停止上傳.flag');
